@@ -10,7 +10,7 @@ test('one tab leads, the one you look at takes over', async () => {
   function open(seen: boolean) {
     const me = id++;
     let look = () => {};
-    const page: Page = { visible: () => seen, onVisible: (tell) => { look = tell; } };
+    const page: Page = { visible: () => seen, onVisible: (tell) => { look = tell; }, onSaved: () => {} };
     const channel = new BroadcastChannel(name);
     channels.push(channel);
     createTabs(name, page, navigator.locks, channel).lead(() => {
@@ -31,4 +31,13 @@ test('one tab leads, the one you look at takes over', async () => {
   await wait(SETTLE_MS + 200);
   assert.deepEqual([...leading], [first.me], 'it can go back again');
   for (const c of channels) c.close();
+});
+
+test('something saved by another tab counts as a change', (t) => {
+  let saved = () => {};
+  const heard: string[] = [], channel = new BroadcastChannel(`test-saved-${process.pid}`);
+  t.after(() => channel.close());
+  createTabs('unused', { visible: () => true, onVisible: () => {}, onSaved: (tell) => { saved = tell; } }, navigator.locks, channel).listen((m) => heard.push(m.kind));
+  saved();
+  assert.deepEqual(heard, ['changed']);
 });

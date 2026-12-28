@@ -15,6 +15,9 @@ const BY_TAG: Record<string, string> = { Animal: 'Hunting', 'Trade Good': 'Merch
 /** Gathering that gives something this much less often than the resource's main item is only a lucky extra. */
 const MAIN = 0.25;
 
+/** "The Art of Cheating". Recipes that need it are the developers' own. */
+const CHEATING = 12345;
+
 const RARITIES = ['Default', 'Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic'];
 
 export function toBook({ items, cargo, lists, crafting, extraction, skills, stations }: Tables): Book {
@@ -83,6 +86,7 @@ export function toBook({ items, cargo, lists, crafting, extraction, skills, stat
     const [skill, level] = needs(r), id = Number(r.id), station = stationOf(r);
     recipes[id] = {
       id, skill, level, trains: trainsOf(r), uses, unpacks: String(r.name).startsWith('Unpack'), secret: list(r.required_knowledges).length > 0,
+      ...(list(r.required_knowledges).includes(CHEATING) && { never: true }),
       ...(station && { station }),
       ...(r.is_passive === true && { seconds: Number(r.time_requirement) }),
       gives: Object.fromEntries([...gives].map(([k, y]) => [k, { average: y.average, sure: y.sure }])),
@@ -116,7 +120,7 @@ export function toBook({ items, cargo, lists, crafting, extraction, skills, stat
 }
 
 /** Change the number in the name whenever `Book` changes, so an older kept file isn't used. */
-export const createBook = (shelf: Shelf, get?: typeof fetch) => createKept(shelf, 'recipes-4', async (download) => {
+export const createBook = (shelf: Shelf, get?: typeof fetch) => createKept(shelf, 'recipes-5', async (download) => {
   // One at a time: the biggest is 12 MB, and there's no hurry.
   const items = await download('item_desc'), cargo = await download('cargo_desc'), lists = await download('item_list_desc');
   const extraction = await download('extraction_recipe_desc'), skills = await download('skill_desc'), stations = await download('building_type_desc');

@@ -1,8 +1,8 @@
 import type { Catalogue } from '../gamedata/items.ts';
-import type { Book, Key } from '../planner/book.ts';
+import type { Book, Key, Recipe } from '../planner/book.ts';
 import { createPlanner, type Coming, type Step } from '../planner/plan.ts';
 import { counted, placeLabel, type Prefs } from '../shared/inventory.ts';
-import type { Craft, Goal, ItemType, Live, Snapshot, StepNow } from '../shared/model.ts';
+import type { Chosen, Craft, Goal, Item, ItemType, Live, Snapshot, StepNow, Way } from '../shared/model.ts';
 
 /** What a started craft will give you. The live connection knows best how far along it is, when there is one. */
 function comingFrom(c: Craft, book: Book, live: Live | null): Coming[] {
@@ -15,12 +15,20 @@ function comingFrom(c: Craft, book: Book, live: Live | null): Coming[] {
   return gives.filter((g) => g.quantity > 0).map((g) => ({ ...g, state, place: `the ${c.place}`, trains: recipe?.trains ?? '', until, queued: now?.state === 'queued', done: c.done }));
 }
 
+type Owned = Map<string, number> | null;
+const MOST_FOUND = 50;
 const NO_BOOK: Book = { recipes: {}, makes: {}, sources: {}, tiers: {}, currency: [] };
 
 /** Loads the recipes, then turns goals and what you own into the lines on Grind. */
 export function createGrind(items: () => Promise<Catalogue>, book: () => Promise<Book>) {
-  let ready: { all: Catalogue; recipes: Book; plan: ReturnType<typeof createPlanner> } | null = null;
+  let ready: { all: Catalogue; recipes: Book; planner: ReturnType<typeof createPlanner> } | null = null;
   let loading: Promise<boolean> | null = null, failed = false;
+  const describe = (k: Key) => { const [type, id] = k.split(':'); return ready!.all.describe(type as ItemType, Number(id)); };
+  /** Things can share a name and only differ in rarity. */
+  const called = ({ name, rarity }: Item) => (rarity === 'Common' ? name : `${name} (${rarity})`);
+  const lacking = (skill: string, level: number, skills: Snapshot['skills']) => ((skills?.[skill] ?? level) < level ? level : null);
+  /** Opening a package only counts as a choice while you have one. */
+  const open = (k: Key, owned: Owned): Recipe[] => ready?.planner.waysOf(k).filter((r) => !r.never && (!r.unpacks || r.uses.every(([u]) => owned?.get(u)))) ?? [];
   return {
     /** What a craft makes, and how many. Without the recipes, it's what the relay says. */
     gives: (c: Craft): [Key, number][] => comingFrom(c, ready?.recipes ?? NO_BOOK, null).map((g) => [g.key, g.quantity]),
@@ -28,7 +36,7 @@ export function createGrind(items: () => Promise<Catalogue>, book: () => Promise
     load(): Promise<boolean> {
       if (ready) return Promise.resolve(false);
       return loading ??= Promise.all([items(), book()]).then(([all, b]) => {
-        ready = { all, recipes: b, plan: createPlanner(b) };
+        ready = { all, recipes: b, planner: createPlanner(b) };
       }).catch((e) => {
         failed = true;
         console.warn(`Recipes failed to load: ${e instanceof Error ? e.message : e}`);
@@ -37,29 +45,61 @@ export function createGrind(items: () => Promise<Catalogue>, book: () => Promise
     steps(goals: Goal[], snapshot: Snapshot | null, prefs: Prefs, live: Live | null): Step[] | 'loading' | 'failed' {
       if (!ready) return failed ? 'failed' : 'loading';
       if (!snapshot) return 'loading';
-      const { recipes, plan } = ready, places = counted(snapshot.places, prefs);
+      const { recipes, planner } = ready, places = counted(snapshot.places, prefs);
       const piles = places.map((p) => ({
         place: placeLabel(p, places), onYou: p.group === 'you', has: new Map(p.items.map((i) => [`${i.type}:${i.id}` as Key, i.quantity])),
       }));
-      return plan(goals, piles, snapshot.crafts.flatMap((c) => comingFrom(c, recipes, live)));
+      return planner.plan(goals, piles, snapshot.crafts.flatMap((c) => comingFrom(c, recipes, live)), prefs.recipes);
     },
     /** Adds names, and marks the skills that are too low. */
-    lines(steps: Step[], snapshot: Snapshot): StepNow[] {
+    lines(steps: Step[], snapshot: Snapshot, owned: Owned): StepNow[] {
       if (!ready) return [];
-      const { all, recipes } = ready;
-      const describe = (k: Key) => { const [type, id] = k.split(':'); return all.describe(type as ItemType, Number(id)); };
+      const { recipes } = ready;
       return steps.map((s): StepNow => {
-        const level = snapshot.skills?.[s.skill];
         return {
           stage: s.stage, kind: s.kind === 'finish' ? 'make' : s.kind, item: describe(s.key), quantity: s.quantity, skill: s.skill, trains: s.trains,
-          needs: level !== undefined && level < s.level ? s.level : null,
+          needs: lacking(s.skill, s.level, snapshot.skills),
           from: 'from' in s ? s.from : null,
           station: s.kind === 'make' ? recipes.recipes[s.recipe]?.station ?? null : null,
           uses: s.kind === 'make' ? s.uses.map(([k, quantity]) => ({ name: describe(k).name, quantity })) : [],
           about: 'about' in s && s.about,
           until: s.kind === 'wait' ? s.until : null, queued: s.kind === 'wait' && s.queued, done: s.kind === 'finish' ? s.done : null,
+          recipe: s.kind === 'make' ? s.recipe : null, choice: s.kind === 'make' && open(s.key, owned).length > 1,
         };
       });
+    },
+    /** The ways to make something: what you have everything for first, then the simplest. */
+    ways(k: Key, owned: Owned, skills: Snapshot['skills']): Way[] {
+      if (!ready) return [];
+      const some = open(k, owned);
+      const looks = (r: Recipe) => JSON.stringify([r.uses, r.gives[k]]);
+      const all = some.map((r): Way & { ready: boolean } => {
+        const twins = some.filter((o) => looks(o) === looks(r)), extras = (Object.keys(r.gives) as Key[]).filter((g) => g !== k);
+        const also = twins.length < 2 ? '' : [
+          twins.some((t) => t.station !== r.station) && r.station && `Made at: ${r.station}`,
+          extras.length > 0 && `Also makes ${extras.slice(0, 3).map((g) => called(describe(g))).join(', ')}`,
+        ].filter(Boolean).join('. ');
+        return {
+          id: r.id, skill: r.skill, needs: lacking(r.skill, r.level, skills), makes: r.gives[k].average, about: !r.gives[k].sure, also,
+          uses: r.uses.map(([u, quantity]) => ({ name: called(describe(u)), quantity, have: owned && (owned.get(u) ?? 0) })),
+          ready: r.uses.every(([u, n]) => (owned?.get(u) ?? 0) >= n),
+        };
+      });
+      // Some are in the game twice, with nothing to tell them apart.
+      const text = (w: Way) => JSON.stringify([w.uses, w.makes, w.about, w.also, w.skill, w.needs]);
+      const once = all.filter((w, i) => all.findIndex((o) => text(o) === text(w)) === i);
+      return [...once.filter((w) => w.ready), ...once.filter((w) => !w.ready)].map(({ ready: _, ...w }) => w);
+    },
+    /** Items by name, where there's more than one way to make them. */
+    findChoices(text: string, owned: Owned): Item[] {
+      return ready?.all.search(text, Infinity).filter((i) => open(`${i.type}:${i.id}`, owned).length > 1).slice(0, MOST_FOUND) ?? [];
+    },
+    /** Leaves out any the game no longer has. */
+    chosen(saved: Prefs['recipes']): Chosen[] {
+      return (Object.entries(saved) as [Key, number][]).flatMap(([k, id]) => {
+        const recipe = ready?.recipes.makes[k]?.includes(id) && ready.recipes.recipes[id];
+        return recipe && !recipe.never ? [{ item: describe(k), recipe: id, uses: recipe.uses.map(([u]) => called(describe(u))) }] : [];
+      }).sort((a, b) => a.item.name.localeCompare(b.item.name, 'en'));
     },
   };
 }

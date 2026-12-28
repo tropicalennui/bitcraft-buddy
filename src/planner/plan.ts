@@ -42,7 +42,8 @@ export function createPlanner(book: Book) {
     return found;
   }
 
-  return function plan(goals: Goal[], piles: Pile[], under: Coming[] = []): Step[] {
+  /** `saved` holds the recipes the player chose. They always come first. */
+  function plan(goals: Goal[], piles: Pile[], under: Coming[] = [], saved: Record<string, number> = {}): Step[] {
     const pool = piles.map((p) => ({ ...p, has: new Map(p.has) }));
     const order = ['ready', 'wait', 'started'];
     const coming = under.map((c) => ({ ...c, left: c.quantity })).sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || (a.until ?? Infinity) - (b.until ?? Infinity) || 0);
@@ -65,13 +66,14 @@ export function createPlanner(book: Book) {
       return { from, short: quantity };
     }
 
-    /** The recipe to use, or null to gather it. The same item always gets the same recipe. */
+    /** The recipe to use, or null to gather it. The same item gets the same recipe, unless that would go round in a circle. */
     function choose(k: Key, quantity: number, path: Set<Key>): Recipe | null {
       const open = (r: Recipe) => r.uses.every(([u]) => !path.has(u));
+      const crafts = (r: Recipe) => Math.ceil(quantity / r.gives[k].average - TINY);
+      const ways = waysOf(k).filter(open), mine = ways.find((r) => r.id === saved[k] && !r.never);
+      if (mine && (!mine.unpacks || mine.uses.every(([u, n]) => left(u) >= n * crafts(mine)))) return mine;
       const before = chosen.get(k);
       if (before) return open(before) ? before : null;
-      const ways = waysOf(k).filter(open);
-      const crafts = (r: Recipe) => Math.ceil(quantity / r.gives[k].average - TINY);
       // Things that are goals themselves are being saved, so they don't count as there to use.
       const ready = ways.find((r) => r.uses.every(([u, n]) => !wanted.has(u) && left(u) >= n * crafts(r)));
       if (ready) return ready;
@@ -150,14 +152,15 @@ export function createPlanner(book: Book) {
       if (short) gather(keyOf(g), 1, need(keyOf(g), short, new Set()).gather);
     }
     return inOrder(merge(steps));
-  };
+  }
+  return { plan, waysOf };
 }
 
 /** The same step for several goals becomes one. */
 function merge(steps: Step[]): Step[] {
   const all = new Map<string, Step>();
   for (const s of steps) {
-    const id = [s.stage, s.kind, s.key, 'from' in s ? s.from : ''].join('|'), old = all.get(id);
+    const id = [s.stage, s.kind, s.key, 'from' in s ? s.from : '', s.kind === 'make' ? s.recipe : ''].join('|'), old = all.get(id);
     if (!old) { all.set(id, s.kind === 'make' ? { ...s, uses: s.uses.map(([k, n]) => [k, n]) } : { ...s }); continue; }
     old.quantity += s.quantity;
     if ('about' in old && 'about' in s) old.about ||= s.about;

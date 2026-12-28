@@ -17,7 +17,7 @@ const entries = Object.entries(packages);
 
 await Promise.all(entries.map(async ([path, { version, integrity }]) => {
   const name = path.split('node_modules/').pop();
-  const { versions, time } = await getJson(name.replace('/', '%2f'));
+  const { versions, time } = await getJson(name.replaceAll('/', '%2f'));
   const { dist } = versions[version];
   // Sign over the fingerprint from our lock file, not the one the registry just returned.
   const message = Buffer.from(`${name}@${version}:${integrity}`);

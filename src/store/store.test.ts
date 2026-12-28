@@ -10,17 +10,18 @@ const goal = (id: number, quantity: number, finished = false): Goal => ({ type: 
 const big = '9007199254740993001', other = '9007199254740993002';
 const mosswick: Player = { id: big, name: 'Mosswick', region: null, online: null, lastActive: null };
 
-test('goals keep their order, each player has their own, and logging out keeps them', () => {
+test('goals keep their order, each player has their own, and forgetting clears all of it', () => {
   const store = openStore(memory());
   store.savePlayer(mosswick);
-  store.savePrefs({ ...defaultPrefs(), sort: 'az', textSize: 20 });
+  store.savePrefs({ ...defaultPrefs(), sort: 'az', textSize: 20, recipes: { 'Item:5': 7 } });
   store.saveGoals(big, [goal(2, 5), goal(1, 3, true)]);
   store.saveGoals(other, [goal(7, 1)]);
-  store.logOut();
-  assert.deepEqual(store.goals(big), [goal(2, 5), goal(1, 3, true)]);
-  assert.deepEqual([store.player(), store.prefs().sort, store.prefs().textSize], [null, 'none', 20]);
+  store.follow({ ...mosswick, id: other });
+  assert.deepEqual([store.goals(big), store.goals(other).length, store.prefs().textSize], [[goal(2, 5), goal(1, 3, true)], 1, 20]);
   store.saveGoals(big, []);
   assert.deepEqual([store.goals(big).length, store.goals(other).length], [0, 1]);
+  store.forget();
+  assert.deepEqual([store.player(), store.prefs(), store.goals(other)], [null, defaultPrefs(), []]);
 });
 
 test('damaged storage reads as empty, and other names at the same address are left alone', () => {
@@ -29,14 +30,14 @@ test('damaged storage reads as empty, and other names at the same address are le
   shelves.setItem('someone-else', 'theirs');
   const store = openStore(shelves);
   assert.deepEqual([store.player(), store.snapshot(), store.goals(big), store.prefs()], [null, null, [], defaultPrefs()]);
-  store.logOut();
-  assert.equal(shelves.getItem('someone-else'), 'theirs');
+  store.forget();
+  assert.deepEqual([shelves.length, shelves.getItem('someone-else')], [1, 'theirs']);
 });
 
 test("a backup brings your goals and settings back, and doesn't say who you are", () => {
   const store = openStore(memory());
   store.savePlayer({ ...mosswick, region: 4 });
-  store.savePrefs({ ...defaultPrefs(), sort: 'za', skip: ['12'] });
+  store.savePrefs({ ...defaultPrefs(), sort: 'za', skip: ['12'], recipes: { 'Item:5': 7 } });
   store.saveGoals(big, [goal(2, 5), goal(1, 3, true)]);
   store.saveGoals(other, [goal(7, 1)]);
   const text = writeBackup(store), { prefs, goals } = readBackup(text);

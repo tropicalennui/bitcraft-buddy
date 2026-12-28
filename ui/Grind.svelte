@@ -1,14 +1,24 @@
 <script lang="ts">
-  import type { AppState, StepNow } from '../src/shared/model.ts';
-  import { timeLeft } from '../src/shared/inventory.ts';
+  import type { AppState, Snapshot, StepNow } from '../src/shared/model.ts';
+  import { timeLeft, type Prefs } from '../src/shared/inventory.ts';
   import Icon from './Icon.svelte';
   import { amount, rarity, tier } from './items.ts';
+  import Ways from './Ways.svelte';
 
-  let { grind, empty, now, toTodo }: { grind: AppState['grind']; empty: boolean; now: number; toTodo: () => void } = $props();
+  let { grind, snapshot, empty, now, toTodo, prefs = $bindable() }: { grind: AppState['grind']; snapshot: Snapshot | null; empty: boolean; now: number; toTodo: () => void; prefs: Prefs } = $props();
   const WORDS = { gather: 'Gather', collect: 'Collect', make: 'Make', wait: 'Wait' };
   const steps = $derived(typeof grind === 'string' ? [] : grind);
   const stages = $derived([...new Set(steps.map((s) => s.stage))]);
-  const idOf = (s: StepNow) => [s.kind, s.item.type, s.item.id, s.from].join('|');
+  const idOf = (s: StepNow) => [s.stage, s.kind, s.item.type, s.item.id, s.from, s.recipe].join('|');
+  let choosing = $state('');
+  let page: HTMLElement;
+  function choose(s: StepNow, recipe: number) {
+    const key = `${s.item.type}:${s.item.id}`;
+    choosing = '';
+    prefs.recipes = { ...prefs.recipes, [key]: recipe };
+    // The row is replaced once the new steps arrive, so the keyboard's place is put back after that.
+    setTimeout(() => page?.querySelector<HTMLElement>(`[data-swap="${key}"]`)?.focus());
+  }
   function more(s: StepNow): string {
     if (s.done !== null) return `already started at ${s.from}, ${Math.floor(s.done * 100)}% done`;
     if (s.kind === 'wait') return [`in ${s.from}`, s.queued ? 'queued' : s.until !== null && timeLeft(s.until - now)].filter(Boolean).join(', ');
@@ -18,7 +28,9 @@
   }
 </script>
 
-<section id="grind">
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape') choosing = ''; }} />
+
+<section id="grind" bind:this={page}>
   <h1>Grind</h1>
   {#if empty}
     <p>Your To Do list is empty.</p>
@@ -45,7 +57,12 @@
             {#if s.needs !== null}<span class="needs"><Icon name="lock" />Needs {s.skill} {s.needs}</span>{/if}
             <span class="soft">{more(s)}</span>
           </span>
+          {#if s.choice}
+            {@const open = choosing === idOf(s)}
+            <button class="swap" data-swap="{s.item.type}:{s.item.id}" aria-expanded={open} aria-label="Choose a recipe for {s.item.name}" title="Choose a recipe" onclick={() => { choosing = open ? '' : idOf(s); }}><Icon name="swap" /></button>
+          {/if}
         </li>
+        {#if s.choice && choosing === idOf(s)}<li><Ways item={s.item} now={s.recipe} {snapshot} choose={(id) => choose(s, id)} /></li>{/if}
       {/each}
     </ul>
   {/each}

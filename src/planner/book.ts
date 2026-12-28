@@ -18,6 +18,8 @@ export interface Recipe {
   unpacks: boolean;
   /** Has to be learned first. */
   secret: boolean;
+  /** Needs something players can't learn, so it's never offered as a choice. */
+  never?: boolean;
 }
 
 /** Gathering. `main` means it's what that place is for, and not a lucky extra. `average` is for one swing, or 0 when it isn't known. `trains` is the skill that improves. */

@@ -5,6 +5,8 @@ export function memory(room = Infinity): Shelves & { room: number } {
   const kept = new Map<string, string>();
   return {
     room,
+    get length() { return kept.size; },
+    key: (i) => [...kept.keys()][i] ?? null,
     getItem: (k) => kept.get(k) ?? null,
     removeItem: (k) => { kept.delete(k); },
     setItem(k, v) {

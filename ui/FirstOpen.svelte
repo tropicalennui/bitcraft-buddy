@@ -76,7 +76,7 @@
     <div class="combo">
       <input id="who" bind:this={box} bind:value={typed} oninput={changed} onkeydown={keys} autocomplete="off" spellcheck="false" maxlength="40"
         role="combobox" aria-expanded={found.length > 0} aria-controls="found" aria-autocomplete="both" aria-activedescendant={at < 0 ? undefined : `player-${at}`}>
-      {#if hint}<div id="ghost" aria-hidden="true"><i>{typed}</i>{hint}</div>{/if}
+      {#if hint}<div class="ghost" aria-hidden="true"><i>{typed}</i>{hint}</div>{/if}
       <div id="found" class:open={found.length > 0} role="listbox" aria-label="Matching players">
         {#each found as p, i (p.id)}
           <!-- svelte-ignore a11y_click_events_have_key_events (the search box handles the keys) -->
