@@ -26,7 +26,7 @@ const settle = () => new Promise((r) => setTimeout(r, 15));
 const plank = { type: 'Item', id: 5 } as const, crate = { type: 'Cargo', id: 5 } as const;
 
 /** Tabs of one browser. The first one opened leads until it's told not to. */
-function browser(shelves: Shelves = memory()) {
+function browser(shelves: Shelves = memory(), recipes: Book = book) {
   const ears: ((m: Message<News>) => void)[] = [], asked: string[] = [], follows: string[] = [], reloads: number[] = [];
   const live: Live = { gear: [{ wearing: true, items: [] }], professions: [], crafts: {} };
   const relay = { down: false, answer: snapshot };
@@ -42,7 +42,7 @@ function browser(shelves: Shelves = memory()) {
     };
     ears[me] = () => {};
     const app = createApp({
-      store: openStore(shelves), items: async () => items, book: async () => book, tabs, reload: () => reloads.push(me),
+      store: openStore(shelves), items: async () => items, book: async () => recipes, tabs, reload: () => reloads.push(me),
       source: {
         findPlayers: async () => [mosswick], findClaims: async () => [maple],
         load: async (id, claims) => { asked.push([id, ...claims.map((c) => c.id)].join()); if (relay.down) throw new Error('down'); return relay.answer(); },
@@ -64,13 +64,14 @@ async function start(t: { after(f: () => void): void }) {
   return { ...b, ...tab };
 }
 
-test('choosing a player fetches their things, and logging out forgets them', async (t) => {
+test('choosing a player fetches their things, and being forgotten clears everything', async (t) => {
   const { app, store, now, asked, follows } = await start(t);
   assert.deepEqual([asked, now().snapshot?.places[0].name, now().gear?.length], [[mosswick.id], 'Pockets', 1]);
   app.savePrefs({ ...defaultPrefs(), sort: 'az', textSize: 20 });
-  app.logOut();
+  await app.addGoal(plank, 4);
+  app.forget();
   await settle();
-  assert.deepEqual([now().player, now().snapshot, now().gear, store.prefs().sort, store.prefs().textSize], [null, null, null, 'none', 20]);
+  assert.deepEqual([now().player, now().snapshot, now().gear, store.prefs(), store.goals(mosswick.id)], [null, null, null, defaultPrefs(), []]);
   assert.deepEqual([asked.length, follows], [1, ['+4', '-4']]);
   await assert.rejects(app.location());
 });
@@ -126,8 +127,7 @@ test('no room to save is shown as not live, not as a crash', async (t) => {
 
 test('goals count what you own, stay finished, and leave out places that do not count', async (t) => {
   const { app, store } = await start(t);
-  store.logOut();
-  store.savePlayer(mosswick);
+  store.follow(mosswick);
   assert.equal((await app.addGoal(plank, 10))[0].have, null);
   store.saveSnapshot({ ...snapshot(), places: [{ id: '1', group: 'you', name: 'Pockets', region: 4, items: [planks(4)] }, { id: '2', group: 'house', name: 'Chest', region: 4, items: [planks(3)] }] });
   assert.equal((await app.addGoal(crate, 1))[0].have, 7);
@@ -183,4 +183,36 @@ test('a craft under way counts as what it will make, and the live connection say
   assert.deepEqual(await see({ finished: true }), [['collect', 8, 'the Kiln', null, null]]);
   // A recipe that isn't known still counts what the relay says it makes.
   assert.deepEqual((await see({ recipe: 99, id: '78', gives: [planks(8)] }))[0].slice(0, 2), ['wait', 8]);
+});
+
+test('recipes to choose from say what you have, and look different from each other', async (t) => {
+  const from = (id: number, more: object = {}) => ({ ...book.recipes[1], id, station: 'Bench', uses: [['Item:7', 1]] as [`Item:${number}`, number][], ...more });
+  const also = (id: number) => ({ 'Item:5': { average: 1.5, sure: false }, [`Item:${id}`]: { average: 1, sure: true } });
+  const recipes: Book = {
+    ...book, makes: { 'Item:5': [1, 2, 3, 4, 5, 6, 7] },
+    // 3 and 4 only differ in what else they make, 5 is the same as 4, 6 opens a package, and players can't use 7.
+    recipes: { ...book.recipes, 2: from(2, { level: 5 }), 3: from(3, { gives: also(8) }), 4: from(4, { gives: also(9) }), 5: from(5, { gives: also(9) }), 6: from(6, { unpacks: true, uses: [['Cargo:6', 1]] }), 7: from(7, { level: 9, never: true }) },
+    tiers: { ...book.tiers, 'Item:7': 1, 'Item:8': 1, 'Item:9': 1, 'Cargo:6': 1 },
+  };
+  const { store, open } = browser(memory(), recipes), { app, now, lead } = open();
+  assert.deepEqual([app.waysToMake(plank), app.findChoices('plank'), app.chosenRecipes({ 'Item:5': 2 })], [[], [], []], 'nothing until the recipes arrive');
+  t.after(lead());
+  app.choosePlayer(mosswick);
+  await settle();
+  const own = (...things: [Stack['type'], number, number][]) => store.saveSnapshot({ ...snapshot(), skills: { Carpentry: 12 }, places: [{ ...snapshot().places[0], items: things.map(([type, id, quantity]) => ({ type, id, name: '', quantity })) }] });
+  own(['Cargo', 5, 2]);
+  const ways = app.waysToMake(plank);
+  assert.deepEqual([ways[0].id, ways.map((w) => w.id).sort()], [1, [1, 2, 3, 4]], 'the one you have everything for is first');
+  assert.deepEqual([ways[0].uses, ways[0].makes, ways[0].needs], [[{ name: 'Plank Package', quantity: 2, have: 2 }], 4, 20]);
+  assert.deepEqual(ways.filter((w) => w.id > 2).map((w) => [w.about, w.also]).sort(), [[true, 'Also makes Unknown item 8'], [true, 'Also makes Unknown item 9']]);
+  own(['Cargo', 6, 1]);
+  assert.ok(app.waysToMake(plank).some((w) => w.id === 6), 'opening a package is a choice once you have one');
+  assert.deepEqual(app.findChoices('PLANK').map((i) => i.name), ['Simple Plank']);
+  await app.addGoal(plank, 4);
+  app.savePrefs({ ...defaultPrefs(), recipes: { 'Item:5': 2, 'Item:7': 99 } });
+  await settle();
+  const made = (now().grind as StepNow[]).find((s) => s.kind === 'make')!;
+  assert.deepEqual([made.recipe, made.choice, made.uses[0].name], [2, true, 'Unknown item 7']);
+  assert.deepEqual(app.chosenRecipes({ 'Item:5': 7 }), []);
+  assert.deepEqual(app.chosenRecipes(store.prefs().recipes).map((c) => [c.item.name, c.recipe, c.uses]), [['Simple Plank', 2, ['Unknown item 7']]]);
 });

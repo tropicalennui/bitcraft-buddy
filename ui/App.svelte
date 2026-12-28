@@ -36,12 +36,21 @@
     if (to !== 'settings') came = to;
     page = to;
   }
-  $effect(() => follow((s) => { live = s; now = Date.now(); }));
+  $effect(() => follow((s) => {
+    live = s;
+    now = Date.now();
+    // Another tab may have changed the settings. Saving this tab's older ones later would undo that.
+    const text = JSON.stringify(readPrefs());
+    if (prefs && text !== saved && JSON.stringify(prefs) === saved) {
+      saved = text;
+      prefs = JSON.parse(text);
+    }
+  }));
   $effect(() => {
     const t = setInterval(() => { now = Date.now(); }, 1000);
     return () => clearInterval(t);
   });
-  // Choosing a player or logging out resets how things are shown, so read the settings again.
+  // Being forgotten resets how things are shown, so read the settings again.
   $effect(() => {
     void who;
     page = came = 'todo';
@@ -82,11 +91,11 @@
   </div>
   <main>
     {#if page === 'settings'}
-      <Settings player={live.player} snapshot={live.snapshot} gear={live.gear} professions={live.professions} bind:place {now} bind:prefs />
+      <Settings player={live.player} snapshot={live.snapshot} grind={live.grind} gear={live.gear} professions={live.professions} bind:place {now} bind:prefs />
     {:else if page === 'todo'}
       <Todo goals={live.goals} changed={(goals) => { if (live) live.goals = goals; }} />
     {:else if page === 'grind'}
-      <Grind grind={live.grind} empty={!live.goals.length} {now} toTodo={() => go('todo')} />
+      <Grind grind={live.grind} snapshot={live.snapshot} empty={!live.goals.length} {now} toTodo={() => go('todo')} bind:prefs />
     {:else if page !== 'inventory'}
       <section><h1>Tasks</h1><p>Coming later.</p></section>
     {:else if live.snapshot}

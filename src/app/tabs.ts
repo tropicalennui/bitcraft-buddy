@@ -9,10 +9,12 @@ export interface Tabs<News> {
 }
 
 /** What this needs to know about the page. */
-export interface Page { visible(): boolean; onVisible(tell: () => void): void }
+export interface Page { visible(): boolean; onVisible(tell: () => void): void; onSaved(tell: () => void): void }
 const thisPage: Page = {
   visible: () => document.visibilityState === 'visible',
   onVisible: (tell) => document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tell(); }),
+  // A message can get here before what was saved does. This waits for that, and only hears about other tabs.
+  onSaved: (tell) => window.addEventListener('storage', (e) => { if (e.key?.startsWith('crafting.') && e.key !== 'crafting.next') tell(); }),
 };
 
 /** Flicking between tabs shouldn't reconnect each time. */
@@ -25,7 +27,10 @@ export const SETTLE_MS = 2000;
 export function createTabs<News>(name = 'crafting-relay', page: Page = thisPage, locks: LockManager = navigator.locks, channel = new BroadcastChannel(name)): Tabs<News> {
   return {
     post: (message) => channel.postMessage(message),
-    listen(hear) { channel.onmessage = (e: MessageEvent) => hear(e.data as Message<News>); },
+    listen(hear) {
+      channel.onmessage = (e: MessageEvent) => hear(e.data as Message<News>);
+      page.onSaved(() => hear({ kind: 'changed' }));
+    },
     lead(start) {
       let stop: (() => void) | null = null, queued: AbortController | null = null, taking = false;
       // Never finishes, so the tab keeps the lock until it closes or another tab takes it.

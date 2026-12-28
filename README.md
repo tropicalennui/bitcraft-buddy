@@ -9,7 +9,7 @@ It runs entirely in your browser. There's no account and no server, and it can't
 ## What it does
 
 - **To Do:** a list of what you want to make, in order of importance
-- **Grind:** every step to get there, split into stages, using what you already have. Crafts you've started count too
+- **Grind:** every step to get there, split into stages, using what you already have. Crafts you've started count too. Where there's more than one recipe, you choose, and it remembers
 - **My Inventory:** your pockets, bank, house, vehicles, and any claims you follow, in one place
 
 ## Your data
@@ -26,7 +26,7 @@ This project is developed using Claude, and we encourage contributors to use AI 
 
 ## Thanks
 
-- Live data comes from the community relay at [relay.bitcraftsync.app](https://relay.bitcraftsync.app/).
-- Recipes come from the community [BitCraft_GameData](https://github.com/BitCraftToolBox/BitCraft_GameData) project. Your browser downloads them from there, and they aren't part of this repo.
+- Live data comes from the community relay at [relay.bitcraftsync.app](https://relay.bitcraftsync.app/), built and run by [ekscrypto](https://github.com/ekscrypto). Bitcraft Buddy wouldn't be possible without it. Thank you! If you find this useful, you can [support the relay on Ko-fi](https://ko-fi.com/ekscrypto).
+- Recipes and item details come from the [BitCraft_GameData](https://github.com/BitCraftToolBox/BitCraft_GameData) project by [wizjany](https://github.com/wizjany), who also makes [Brico's Toolbox](https://brico.app), a great place to look things up. Thank you! Your browser downloads the data from there, and it isn't part of this repo.
 
 This is a fan project. Clockwork Labs didn't make, approve or sponsor it, and BitCraft is their trademark. The code is under the [MIT licence](LICENSE), which doesn't cover anything belonging to the game.

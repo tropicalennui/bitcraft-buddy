@@ -44,12 +44,21 @@ export interface Location {
 /**
  * One line of Grind. `needs` is a level of `skill` you haven't reached yet. `trains` is the skill that improves by doing it, or empty. `done` is only for a craft you've already started.
  * `until` is when a wait ends, in milliseconds, or null when that isn't known.
+ * `recipe` is the one used by a craft you haven't started, and `choice` is whether there are others.
  */
 export interface StepNow {
   stage: number; kind: 'gather' | 'collect' | 'make' | 'wait'; item: Item; quantity: number;
   skill: string; trains: string; needs: number | null; from: string | null; station: string | null; uses: { name: string; quantity: number }[]; about: boolean;
-  until: number | null; queued: boolean; done: number | null;
+  until: number | null; queued: boolean; done: number | null; recipe: number | null; choice: boolean;
 }
+
+/** One way to make something. `have` is null when it isn't known. `also` tells apart recipes that would otherwise look the same. */
+export interface Way {
+  id: number; uses: { name: string; quantity: number; have: number | null }[]; makes: number; about: boolean;
+  skill: string; needs: number | null; also: string;
+}
+/** A recipe you've chosen for an item. */
+export interface Chosen { item: Item; recipe: number; uses: string[] }
 
 /** `failing` means the newest attempt failed, so `snapshot` is older than it should be. `dev` marks the development copy. */
 export interface AppState { dev: boolean; player: Player | null; snapshot: Snapshot | null; gear: Gear[] | null; professions: Stack[]; goals: GoalNow[]; grind: StepNow[] | 'loading' | 'failed'; failing: boolean }

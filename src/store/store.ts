@@ -3,7 +3,7 @@ import { defaultPrefs, readPrefs, type Prefs } from '../shared/inventory.ts';
 import type { Goal, Player, Snapshot } from '../shared/model.ts';
 
 /** The part of the browser's local storage this needs. */
-export type Shelves = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+export type Shelves = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;
 
 /** Other sites can share an address with this one, so every name starts the same way. */
 const NAME = 'crafting.', GOALS = `${NAME}goals.`;
@@ -57,11 +57,15 @@ export function openStore(shelves: Shelves) {
     savePrefs: (p: Prefs) => set(`${NAME}prefs`, p),
     saveGoals: (player: string, goals: Goal[]) => set(GOALS + player, goals),
     saveNext: (at: number) => set(`${NAME}next`, at),
-    /** Text size is about the reader, not the player, so it stays. Goals can't be looked up again, so they wait for the same player to come back. */
-    logOut() {
-      const { textSize } = store.prefs();
-      for (const key of ['player', 'snapshot', 'next']) shelves.removeItem(NAME + key);
-      store.savePrefs({ ...defaultPrefs(), textSize });
+    /** Starts on a player. What's kept about the last one's things goes. */
+    follow(p: Player) {
+      for (const key of ['snapshot', 'next']) shelves.removeItem(NAME + key);
+      store.savePlayer(p);
+    },
+    /** Clears everything, including goals for other players. The game data stays, because it's the same for everyone. */
+    forget() {
+      const all = Array.from({ length: shelves.length }, (_, i) => shelves.key(i));
+      for (const key of all) if (key?.startsWith(NAME)) shelves.removeItem(key);
     },
     /** Replaces one player's goals, and the settings. If the browser runs out of room partway, what was there goes back. */
     restore(player: string, prefs: Prefs, goals: Goal[]) {
