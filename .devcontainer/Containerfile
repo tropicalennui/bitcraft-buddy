@@ -1,0 +1,22 @@
+# Node 24.24.0 on Debian 13 slim, pinned by digest
+FROM docker.io/library/node@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      git=1:2.47.3-0+deb13u1 \
+      ca-certificates=20250419+deb13u1 \
+      openssh-client=1:10.0p1-7+deb13u4 \
+ && rm -rf /var/lib/apt/lists/* \
+ && install -d -o node -g node /workspace
+
+# GitHub is reached with the deploy key, through the network filter
+COPY --chmod=0644 known_hosts /etc/ssh/ssh_known_hosts
+COPY --chmod=0644 ssh_config /etc/ssh/ssh_config.d/github.conf
+COPY --chmod=0644 ssh-connect.mjs /usr/local/lib/ssh-connect.mjs
+
+# Dependency install scripts never run unless explicitly allowed
+ENV NPM_CONFIG_IGNORE_SCRIPTS=true NPM_CONFIG_UPDATE_NOTIFIER=false
+
+USER node
+WORKDIR /workspace
+CMD ["sleep", "infinity"]

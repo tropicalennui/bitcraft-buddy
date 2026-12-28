@@ -1,0 +1,21 @@
+name: Idea
+description: Something the app could do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: why
+    attributes:
+      label: What are you trying to do in the game?
+      description: Knowing why helps more than knowing which button you'd like.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could the app help?
+  - type: checkboxes
+    id: build
+    attributes:
+      label: Building it
+      options:
+        - label: I'd like to build this myself

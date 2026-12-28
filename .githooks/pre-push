@@ -1,0 +1,8 @@
+#!/bin/sh
+# Changes reach main through pull requests only.
+while read -r _ _ remote_ref _; do
+  if [ "$remote_ref" = refs/heads/main ]; then
+    echo 'Refused: push a branch and open a pull request instead of pushing to main.' >&2
+    exit 1
+  fi
+done

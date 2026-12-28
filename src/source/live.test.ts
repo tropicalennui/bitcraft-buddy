@@ -1,0 +1,88 @@
+import test, { mock } from 'node:test';
+import assert from 'node:assert/strict';
+import { createListen, parseRow, toGearSets, toLiveCrafts, toProfessions, type Row, type Tables } from './live.ts';
+
+// All made up. The IDs are deliberately too big for a normal JavaScript number.
+const me = '9007199254740993001';
+
+test('big IDs survive, even beside names that look like numbers', () => {
+  assert.deepEqual(parseRow(`{"entity_id":${me},"nickname":"a:9007199254740993009,","n":5}`), { entity_id: me, nickname: 'a:9007199254740993009,', n: 5 });
+});
+
+test('equipment presets, and which one you are wearing', () => {
+  const item = (id: number) => [[0, [id, 1, [0, []], [1, []]]], [2, []]], empty = [[1, []], [3, []]];
+  const base = { entity_id: me, equipment_slots: [item(7), empty] };
+  const preset = (index: number, active: boolean) => ({ entity_id: `${index}`, player_entity_id: me, index, active, equipment_slots: [empty, item(index)] });
+  const read = (equipment_state: Row[], equipment_preset_state: Row[] = []) => toGearSets({ equipment_state, equipment_preset_state }, (t, id) => `${t} ${id}`);
+  assert.deepEqual(read([base], [preset(2, true), preset(1, false)]).map((s) => [s.wearing, s.items.map((i) => i.name)]), [[false, ['Item 7']], [false, ['Item 1']], [true, ['Item 2']]]);
+  assert.equal(read([base])[0].wearing, true);
+  assert.throws(() => read([]));
+  assert.throws(() => read([{ ...base, equipment_slots: [[['?'], 1]] }]));
+});
+
+test('things on the Professions tab are kept apart from the presets', () => {
+  const at = (id: number, slot: number) => [[0, [id, 1, [0, []], [1, []]]], [slot, []]];
+  const tables = { equipment_state: [{ entity_id: me, equipment_slots: [at(1, 0), at(2, 13), at(3, 14), at(4, 36)] }] }, nameOf = (_t: string, id: number) => `${id}`;
+  assert.deepEqual(toGearSets(tables, nameOf)[0].items.map((i) => i.id), [1, 2]);
+  assert.deepEqual(toProfessions(tables, nameOf).map((i) => i.id), [3, 4]);
+});
+
+test('crafts that run by themselves say when they started', () => {
+  const row = (status: number) => ({ entity_id: me, status: [status, {}], timestamp: { __timestamp_micros_since_unix_epoch__: 5_000_000 } });
+  assert.deepEqual([0, 1, 2].map((n) => toLiveCrafts([row(n)])[me]), [{ state: 'queued', at: 5000 }, { state: 'going', at: 5000 }, { state: 'done', at: 5000 }]);
+  assert.throws(() => toLiveCrafts([row(9)]));
+});
+
+type Socket = ReturnType<NonNullable<Parameters<typeof createListen>[0]>>;
+function rig(t: { after(f: () => void): void }) {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  mock.method(console, 'warn', () => {});
+  t.after(() => { mock.timers.reset(); mock.restoreAll(); });
+  const urls: string[] = [], sockets: Socket[] = [], sent: string[] = [], got: Tables[] = [];
+  let closed = 0;
+  const stop = createListen((url) => {
+    const s: Socket = { send: (text) => { sent.push(String(text)); }, close: () => { closed++; }, onmessage: null, onerror: null, onclose: null };
+    urls.push(url);
+    sockets.push(s);
+    return s;
+  })(14, ['SELECT 1'], (tables) => got.push(tables));
+  const say = (message: unknown, s = sockets.at(-1)!) => s.onmessage!.call(s as WebSocket, { data: JSON.stringify(message) } as MessageEvent);
+  const answer = (id: string) => say({ InitialSubscription: { database_update: { tables: [{ table_name: 'a', updates: [{ inserts: [`{"entity_id":${id}}`] }] }] } } });
+  return { urls, sockets, sent, got, stop, say, answer, closed: () => closed };
+}
+
+test("listens on the region's own port, and asks again after changes", (t) => {
+  const r = rig(t);
+  assert.deepEqual(r.urls, ['wss://relay.bitcraftsync.app:3014/v1/database/idc-14/subscribe?compression=None']);
+  assert.equal(r.sent.length, 0, 'the relay speaks first');
+  r.say({ IdentityToken: {} });
+  assert.deepEqual(JSON.parse(r.sent[0]).Subscribe.query_strings, ['SELECT 1']);
+  r.answer(me);
+  assert.deepEqual(r.got, [{ a: [{ entity_id: me }] }]);
+  // Several changes at once are one question.
+  for (let i = 0; i < 3; i++) r.say({ TransactionUpdate: {} });
+  mock.timers.tick(300);
+  assert.equal(r.sent.length, 2);
+  r.answer('5');
+  assert.equal(r.got.length, 2);
+  r.stop();
+  mock.timers.tick(60 * 60_000);
+  assert.deepEqual([r.sent.length, r.urls.length, r.closed()], [2, 1, 1]);
+});
+
+test('a lost or silent connection is tried again, less and less often', (t) => {
+  const r = rig(t);
+  r.sockets[0].onclose!.call(r.sockets[0] as WebSocket, {} as CloseEvent);
+  mock.timers.tick(29_999);
+  assert.equal(r.urls.length, 1);
+  mock.timers.tick(1);
+  assert.equal(r.urls.length, 2);
+  // This one never answers.
+  mock.timers.tick(8000);
+  assert.equal(r.closed(), 2);
+  mock.timers.tick(30_000);
+  assert.equal(r.urls.length, 2);
+  mock.timers.tick(30_000);
+  assert.equal(r.urls.length, 3);
+  r.stop();
+});

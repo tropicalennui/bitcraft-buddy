@@ -1,0 +1,25 @@
+name: Something's wrong
+description: The app did something it shouldn't, or didn't do something it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please leave out player names, claim names and IDs, including in pictures.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: Include what you did just before, and what you expected instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Which version?
+      description: It's at the bottom of Settings.
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Which browser, and on what kind of computer or phone?

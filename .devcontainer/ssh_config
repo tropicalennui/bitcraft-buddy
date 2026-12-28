@@ -1,0 +1,7 @@
+Host github.com
+  User git
+  IdentityFile /keys/deploy_ed25519
+  IdentitiesOnly yes
+  StrictHostKeyChecking yes
+  UserKnownHostsFile /etc/ssh/ssh_known_hosts
+  ProxyCommand node /usr/local/lib/ssh-connect.mjs %h %p

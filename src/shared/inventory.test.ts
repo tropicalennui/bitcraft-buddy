@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { Place } from './model.ts';
+import { ago, findItems, nextOrder, placeLabel, readPrefs, regionsOf, setRegion, sorted, tracked, type Order, timeLeft } from './inventory.ts';
+
+const stack = (name: string, quantity: number, id = 1, type: 'Item' | 'Cargo' = 'Item') => ({ type, id, name, quantity });
+const place = (id: string, group: Place['group'], items = [stack('Rough Wood Log', 5)], region = 4): Place => ({ id, group, name: id, region, items });
+
+test('each sort button goes through two orders, then off', () => {
+  const run = (cycle: 'name' | 'amount', from: Order) => [1, 2, 3].reduce<Order[]>((all) => [...all, nextOrder(cycle, all.at(-1)!)], [from]).slice(1);
+  assert.deepEqual(run('name', 'none'), ['az', 'za', 'none']);
+  assert.deepEqual(run('amount', 'none'), ['most', 'least', 'none']);
+  assert.equal(nextOrder('amount', 'za'), 'most');
+  assert.equal(nextOrder('name', 'least'), 'az');
+});
+
+test('sorting leaves the original order alone', () => {
+  const items = [stack('Stick', 3), stack('Pitch', 9), stack('Honey', 3)];
+  const names = (o: Order) => sorted(items, o).map((i) => i.name).join();
+  assert.equal(names('az'), 'Honey,Pitch,Stick');
+  assert.equal(names('za'), 'Stick,Pitch,Honey');
+  assert.equal(names('most'), 'Pitch,Honey,Stick');
+  assert.equal(names('least'), 'Honey,Stick,Pitch');
+  assert.equal(names('none'), 'Stick,Pitch,Honey');
+});
+
+test('search totals an item across places, and keeps items and cargo apart', () => {
+  const hits = findItems([place('pockets', 'you'), place('bank', 'bank', [stack('Rough Wood Log', 30), stack('Rough Wood Log', 2, 1, 'Cargo')])], ' wood ');
+  assert.deepEqual(hits.map((h) => [h.type, h.quantity, h.at.length]), [['Item', 35, 2], ['Cargo', 2, 1]]);
+});
+
+test('banks only show their region when there is more than one', () => {
+  const [a, b] = [place('Bank', 'bank', [], 4), place('Bank', 'bank', [], 9)];
+  assert.equal(placeLabel(a, [a]), 'Bank');
+  assert.equal(placeLabel(a, [a, b]), 'Bank, Region 4');
+});
+
+test('damaged settings fall back to safe ones', () => {
+  assert.deepEqual(readPrefs({ sort: 'constructor', own: { a: 'za', b: 'nope', '<x>': 'az' }, off: ['bank', 'you', 'moon'], textSize: 900 }),
+    { sort: 'none', own: { a: 'za' }, off: ['bank'], textSize: 24, regions: [], claims: [], skip: [] });
+  assert.equal(readPrefs(null).textSize, 17);
+});
+
+test('ages read naturally', () => {
+  assert.deepEqual([0, 1000, 59_000, 60_000, 7_200_000, 200_000_000].map(ago), ['just now', '1 second ago', '59 seconds ago', '1 minute ago', '2 hours ago', '2 days ago']);
+});
+
+test('regions and claims decide what shows', () => {
+  const hollow = { id: '8', name: 'Maple Hollow', region: 9 }, items = [{ type: 'Item' as const, id: 1, name: 'Stick', quantity: 1 }];
+  const places: Place[] = [
+    { id: '1', group: 'you', name: 'Pockets', region: 4, items },
+    { id: '2', group: 'bank', name: 'Regional Bank', region: 4, items },
+    { id: '3', group: 'bank', name: 'Regional Bank', region: 9, items },
+    { id: '4', group: 'claim', name: 'Ores', region: 9, items, claim: hollow },
+    { id: '5', group: 'ride', name: 'Cart (I)', region: 4, items },
+    { id: '6', group: 'house', name: 'Chest', region: 12, items: [] },
+  ];
+  const ids = (prefs: object) => tracked(places, readPrefs(prefs)).map((p) => p.id).join('');
+  assert.equal(ids({}), '12356');
+  assert.equal(ids({ claims: [hollow] }), '123456');
+  assert.equal(ids({ claims: [hollow], regions: [4] }), '125');
+  assert.equal(ids({ claims: [hollow], regions: [9] }), '1345');
+  assert.deepEqual(regionsOf(places).map((r) => [r.region, r.has.join()]), [[4, 'bank'], [9, 'bank,claim']]);
+  assert.deepEqual([setRegion([4], 9, true), setRegion([4, 9], 4, false), setRegion([4], 4, false)], [[4, 9], [9], [4]]);
+  assert.equal(placeLabel(places[3], places), 'Ores, Maple Hollow');
+  assert.deepEqual(readPrefs({ claims: [hollow, hollow, { id: 'x', name: 'y' }, null], skip: ['5', 'no'], regions: [9, '4', 9] }), { ...readPrefs({}), claims: [hollow], skip: ['5'], regions: [9] });
+});
+
+test('time left is rounded up, so nothing is ready later than it says', () => {
+  assert.deepEqual([-5, 1, 30_000, 61_000, 3_600_000, 5_430_000, 360_000_000].map(timeLeft), ['almost done', '00:00:01 left', '00:00:30 left', '00:01:01 left', '01:00:00 left', '01:30:30 left', '100:00:00 left']);
+});

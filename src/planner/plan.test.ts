@@ -1,0 +1,110 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { Goal } from '../shared/model.ts';
+import type { Book, Key, Recipe } from './book.ts';
+import { createPlanner, type Coming, type Pile, type Step } from './plan.ts';
+
+// Made-up things: trunk 1, log 2, plank 3, bucket 4, plank package 5, plant 6, seeds 7, fibre 8, token 9, chair 10
+const k = (id: number): Key => `Item:${id}`;
+const recipe = (id: number, gives: [number, number][], uses: [number, number][], more: Partial<Recipe> = {}): Recipe =>
+  ({ id, skill: 'Carpentry', level: 1, trains: 'Carpentry', uses: uses.map(([i, n]) => [k(i), n]), gives: Object.fromEntries(gives.map(([i, n]) => [k(i), { average: n, sure: true }])), unpacks: false, secret: false, ...more });
+function bookOf(recipes: Recipe[], more: Partial<Book> = {}): Book {
+  const makes: Book['makes'] = {};
+  for (const r of recipes) for (const g of Object.keys(r.gives) as Key[]) (makes[g] ??= []).push(r.id);
+  const main = { skill: 'Forestry', level: 1, trains: 'Forestry', main: true, average: 1 };
+  return { recipes: Object.fromEntries(recipes.map((r) => [r.id, r])), makes, sources: { [k(1)]: main, [k(7)]: { ...main, main: false, average: 0.01 } }, tiers: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => [k(i), 1])), currency: [k(9)], ...more };
+}
+const usual = [
+  recipe(1, [[2, 6]], [[1, 1]]), recipe(2, [[3, 1]], [[2, 3]]), recipe(3, [[4, 10]], [[3, 1]]),
+  recipe(4, [[3, 100]], [[5, 1]], { unpacks: true }), recipe(5, [[5, 1]], [[3, 100]]),
+  recipe(6, [[10, 1]], [[3, 4], [2, 1]]),
+];
+const goal = (id: number, quantity: number, finished = false): Goal => ({ type: 'Item', id, name: '', tier: 1, rarity: 'Common', quantity, finished });
+const pile = (place: string, has: [number, number][]): Pile => ({ place, onYou: place === 'you', has: new Map(has.map(([i, n]) => [k(i), n])) });
+const say = (s: Step) => `${s.stage} ${s.kind} ${s.key.slice(5)} x${s.quantity}${'from' in s ? ` from ${s.from}` : ''}`;
+const run = (book: Book, goals: Goal[], piles: Pile[] = [], under: Coming[] = []) => createPlanner(book)(goals, piles, under).map(say);
+const coming = (state: Coming['state'], id: number, quantity: number, more: Partial<Coming> = {}): Coming => ({ state, place: 'Kiln', key: k(id), quantity, about: false, trains: '', until: null, queued: false, done: 0, ...more });
+
+test('works down to what can be gathered, in whole crafts', () => {
+  assert.deepEqual(run(bookOf(usual), [goal(4, 3)]), ['1 gather 1 x1', '2 make 2 x6', '3 make 3 x1', '4 make 4 x10']);
+});
+
+test('leftovers are used, and the same step for two goals is one line', () => {
+  assert.deepEqual(run(bookOf(usual), [goal(3, 1), goal(4, 1)]), ['1 gather 1 x1', '2 make 2 x6', '3 make 3 x2', '4 make 4 x10']);
+});
+
+test('what you own is used first, and only once', () => {
+  assert.deepEqual(run(bookOf(usual), [goal(4, 1), goal(3, 2)], [pile('Bank', [[3, 2]])]),
+    ['1 gather 1 x1', '1 collect 3 x1 from Bank', '2 make 4 x10', '2 make 2 x6', '3 make 3 x1']);
+});
+
+test("nothing is collected from what's on you, and the biggest pile comes first", () => {
+  assert.deepEqual(run(bookOf(usual), [goal(10, 1)], [pile('Chest', [[3, 1]]), pile('Bank', [[3, 2], [2, 1]]), pile('you', [[3, 1]])]),
+    ['1 collect 3 x2 from Bank', '1 collect 2 x1 from Bank', '1 collect 3 x1 from Chest', '2 make 10 x1']);
+  assert.deepEqual(run(bookOf(usual), [goal(4, 1)], [pile('you', [[3, 1]])]), ['1 make 4 x10']);
+});
+
+test('collecting is always in the first stage, however late the craft', () => {
+  assert.deepEqual(run(bookOf(usual), [goal(10, 1)], [pile('Bank', [[2, 1]])]), ['1 gather 1 x2', '1 collect 2 x1 from Bank', '2 make 2 x12', '3 make 3 x4', '4 make 10 x1']);
+});
+
+test("a finished goal's items stay aside", () => {
+  assert.deepEqual(run(bookOf(usual), [goal(3, 1, true), goal(4, 1)], [pile('Bank', [[3, 1]])]), ['1 gather 1 x1', '2 make 2 x6', '3 make 3 x1', '4 make 4 x10']);
+  assert.deepEqual(run(bookOf(usual), [goal(3, 1, true)]), []);
+});
+
+test('packages are only opened when you have one', () => {
+  assert.deepEqual(run(bookOf(usual), [goal(3, 5)], [pile('Bank', [[5, 1]])]), ['1 collect 5 x1 from Bank', '2 make 3 x100']);
+  assert.ok(!run(bookOf(usual), [goal(3, 5)]).some((s) => s.includes(' 5 x')));
+});
+
+test('a recipe you own the ingredients for wins, but not by using up another goal', () => {
+  const book = bookOf([...usual, recipe(7, [[4, 10]], [[8, 5]])], { sources: { [k(1)]: { skill: '', level: 1, trains: 'Forestry', main: true, average: 1 }, [k(8)]: { skill: '', level: 1, trains: 'Forestry', main: true, average: 0.001 } } });
+  assert.deepEqual(run(book, [goal(4, 1)], [pile('Bank', [[8, 5]])]), ['1 collect 8 x5 from Bank', '2 make 4 x10']);
+  assert.ok(!run(book, [goal(4, 1), goal(8, 5)], [pile('Bank', [[8, 5]])]).some((s) => s.includes('collect')));
+});
+
+test('plants that give back their own seeds never go round in a circle', () => {
+  const farm = [recipe(1, [[6, 1]], [[7, 1]]), recipe(2, [[8, 4], [7, 2]], [[6, 1]])];
+  farm[1].gives[k(8)].sure = false;
+  const steps = createPlanner(bookOf(farm))([goal(8, 6)], []);
+  assert.deepEqual(steps.map(say), ['1 gather 7 x2', '2 make 6 x2', '3 make 8 x8']);
+  assert.deepEqual(steps.map((s) => s.kind === 'make' && s.about), [false, false, true]);
+});
+
+test('tokens and recipes you have to learn are a last resort', () => {
+  const book = bookOf([recipe(1, [[3, 9]], [[9, 1]]), recipe(2, [[3, 9]], [[1, 1]], { secret: true }), recipe(3, [[3, 1]], [[1, 5]])]);
+  assert.deepEqual(run(book, [goal(3, 1)]), ['1 gather 1 x5', '2 make 3 x1']);
+});
+
+test("what's under way counts, so you aren't sent for more", () => {
+  const book = bookOf(usual);
+  assert.deepEqual(run(book, [goal(3, 2)], [], [coming('wait', 3, 2)]), ['1 wait 3 x2 from Kiln']);
+  assert.deepEqual(run(book, [goal(3, 2)], [], [coming('ready', 3, 2)]), ['1 collect 3 x2 from Kiln']);
+  assert.deepEqual(run(book, [goal(3, 2)], [], [coming('started', 3, 2)]), ['1 finish 3 x2 from Kiln']);
+  assert.deepEqual(run(book, [goal(3, 4)], [], [coming('wait', 3, 2)]), ['1 wait 3 x2 from Kiln', '1 gather 1 x1', '2 make 2 x6', '3 make 3 x2']);
+  // Nothing on the list needs it, so it isn't mentioned.
+  assert.deepEqual(run(book, [goal(1, 1)], [], [coming('wait', 3, 2)]), ['1 gather 1 x1']);
+});
+
+test('something under way is only promised once, and what uses it comes in the next stage', () => {
+  const steps = run(bookOf(usual), [goal(4, 1), goal(3, 1)], [], [coming('wait', 3, 1)]);
+  assert.deepEqual(steps, ['1 wait 3 x1 from Kiln', '1 gather 1 x1', '2 make 4 x10', '2 make 2 x6', '3 make 3 x1']);
+});
+
+test('things you own come first, then what is ready, then the shortest wait', () => {
+  const steps = run(bookOf(usual), [goal(10, 1)], [pile('Bank', [[3, 1], [2, 1]])], [coming('wait', 3, 5, { place: 'Slow', until: 900 }), coming('wait', 3, 1, { place: 'Fast', until: 100 }), coming('ready', 3, 1)]);
+  assert.deepEqual(steps.sort(), ['1 collect 2 x1 from Bank', '1 collect 3 x1 from Bank', '1 collect 3 x1 from Kiln', '1 wait 3 x1 from Fast', '1 wait 3 x1 from Slow', '2 make 10 x1']);
+});
+
+test('several at one station are one line, done when the last one is', () => {
+  const [step, ...rest] = createPlanner(bookOf(usual))([goal(3, 3)], [], [coming('wait', 3, 1, { until: 100 }), coming('wait', 3, 1, { until: 300 }), coming('wait', 3, 1, { until: 200 })]);
+  assert.ok(step.kind === 'wait');
+  assert.deepEqual([step.quantity, step.until, rest.length], [3, 300, 0]);
+});
+
+test('only steps that improve a skill name one', () => {
+  const steps = createPlanner(bookOf(usual))([goal(4, 5), goal(3, 2)], [pile('Bank', [[2, 1]])], [coming('ready', 3, 1), coming('started', 4, 1, { trains: 'Carpentry' }), coming('wait', 4, 1)]);
+  const kinds = new Map(steps.map((s) => [s.kind, s.trains]));
+  assert.deepEqual([...kinds].sort(), [['collect', ''], ['finish', 'Carpentry'], ['gather', 'Forestry'], ['make', 'Carpentry'], ['wait', '']]);
+});

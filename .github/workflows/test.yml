@@ -1,0 +1,25 @@
+name: Tests
+
+on:
+  pull_request:
+  # release.yml runs these again on main
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: App builds and passes its tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Same image as .devcontainer/Containerfile: Node 24.24.0 on Debian 13 slim
+    container: node@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build

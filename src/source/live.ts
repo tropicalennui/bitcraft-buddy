@@ -1,0 +1,127 @@
+// The relay's live connection, for things its simple lookups leave out.
+import type { Gear, LiveCraft, Stack } from '../shared/model.ts';
+import type { NameOf } from './shape.ts';
+
+export type Row = Record<string, unknown>;
+/** Rows by table name. */
+export type Tables = Record<string, Row[]>;
+/** Keeps answering until the returned function is called. */
+export type Listen = (region: number, queries: string[], answer: (tables: Tables) => void) => () => void;
+
+/** 64-bit numbers become text while parsing. As plain numbers they would be silently corrupted. */
+export const parseRow = (text: string): Row => JSON.parse(text, ((_key: string, value: unknown, context: { source?: string }) =>
+  typeof value === 'number' && Number.isInteger(value) && !Number.isSafeInteger(value) ? context.source : value) as (key: string, value: unknown) => unknown);
+
+type Socket = Pick<WebSocket, 'send' | 'close' | 'onmessage' | 'onerror' | 'onclose'>;
+const connect = (url: string): Socket => new WebSocket(url, 'v1.json.spacetimedb');
+
+/** Several changes often come at once, so wait a moment and ask about them together. */
+const TOGETHER_MS = 300;
+const ANSWER_MS = 8000;
+/** A connection can die without saying so. Asking now and then finds out. */
+const CHECK_MS = 5 * 60_000;
+const RETRY_MS = 30_000;
+const SLOWEST_MS = 5 * 60_000;
+
+/**
+ * Keeps one connection open, and asks again after every change. Changes themselves arrive as bare lists
+ * without column names, but asking again always gives complete, labelled rows.
+ * Follows https://relay.bitcraftsync.app/tutorial/connect.html: each region has its own port, and the relay speaks first.
+ */
+export const createListen = (open = connect, host = 'wss://relay.bitcraftsync.app'): Listen => (region, queries, answer) => {
+  let ws: Socket | null = null, stopped = false, greeted = false, failures = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined, waiting: ReturnType<typeof setTimeout> | undefined;
+  const again = (ms: number) => { clearTimeout(timer); timer = setTimeout(ask, ms); };
+  const expect = () => { clearTimeout(waiting); waiting = setTimeout(() => lost('took too long'), ANSWER_MS); };
+  function ask() {
+    expect();
+    ws?.send(JSON.stringify({ Subscribe: { query_strings: queries, request_id: 1 } }));
+  }
+  function lost(why: string) {
+    if (stopped || !ws) return;
+    console.warn(`Live connection ${why}`);
+    hangUp();
+    timer = setTimeout(start, Math.min(SLOWEST_MS, RETRY_MS * 2 ** failures++));
+  }
+  function hangUp() {
+    const old = ws;
+    ws = null;
+    clearTimeout(timer);
+    clearTimeout(waiting);
+    old?.close();
+  }
+  function start() {
+    greeted = false;
+    const mine = ws = open(`${host}:${3000 + region}/v1/database/idc-${region}/subscribe?compression=None`);
+    expect();
+    mine.onerror = () => { if (ws === mine) lost('failed'); };
+    mine.onclose = () => { if (ws === mine) lost('closed'); };
+    mine.onmessage = (e) => {
+      if (ws !== mine) return;
+      try {
+        const message = JSON.parse(String(e.data));
+        if (message.IdentityToken) {
+          greeted = true;
+          ask();
+        } else if (message.InitialSubscription) {
+          const found: Tables = {};
+          for (const t of message.InitialSubscription.database_update.tables) {
+            (found[t.table_name] ??= []).push(...t.updates.flatMap((u: { inserts: string[] }) => u.inserts.map(parseRow)));
+          }
+          clearTimeout(waiting);
+          failures = 0;
+          again(CHECK_MS);
+          answer(found);
+        } else if (greeted) again(TOGETHER_MS);
+      } catch {
+        lost('sent an unexpected answer');
+      }
+    };
+  }
+  start();
+  return () => { stopped = true; hangUp(); };
+};
+
+/** Tools and charms on the Professions tab share a list with the equipment, from this slot on. They aren't part of a preset. */
+const PROFESSIONS = 14;
+
+function toGear(slots: unknown, nameOf: NameOf, professions = false): Stack[] {
+  if (!Array.isArray(slots)) throw new Error('Live connection sent unexpected equipment');
+  // Each slot is [item, [slot number, []]], and an item is [0, [id, amount, ...]] or [1, []] when empty.
+  return slots.flatMap(([item, slot]) => {
+    if (!Number.isInteger(slot?.[0])) throw new Error('Live connection sent unexpected equipment');
+    if (slot[0] >= PROFESSIONS !== professions) return [];
+    if (item?.[0] === 1) return [];
+    const [id, quantity] = item?.[1] ?? [];
+    if (item?.[0] !== 0 || !Number.isSafeInteger(id) || !Number.isSafeInteger(quantity)) throw new Error('Live connection sent unexpected equipment');
+    return [{ type: 'Item' as const, id, name: nameOf('Item', id), quantity }];
+  });
+}
+
+/** The first set is what the game keeps outside its presets. You're wearing it when no preset is active. */
+export function toGearSets(tables: Tables, nameOf: NameOf): Gear[] {
+  const [base] = tables.equipment_state ?? [];
+  if (!base) throw new Error('Live connection sent no equipment');
+  const presets = [...(tables.equipment_preset_state ?? [])].sort((a, b) => Number(a.index) - Number(b.index));
+  return [
+    { wearing: !presets.some((p) => p.active === true), items: toGear(base.equipment_slots, nameOf) },
+    ...presets.map((p) => ({ wearing: p.active === true, items: toGear(p.equipment_slots, nameOf) })),
+  ];
+}
+
+/** These stay on whichever preset you're wearing. */
+export const toProfessions = (tables: Tables, nameOf: NameOf): Stack[] => toGear(tables.equipment_state?.[0]?.equipment_slots, nameOf, true);
+
+const STATES = ['queued', 'going', 'done'] as const;
+/** Crafts that run by themselves, by ID. The simple lookup doesn't say when they started. */
+export const toLiveCrafts = (rows: Row[]): Record<string, LiveCraft> => Object.fromEntries(rows.map((r) => {
+  const state = STATES[(r.status as [number])?.[0]], micros = Number((r.timestamp as Record<string, unknown>)?.__timestamp_micros_since_unix_epoch__);
+  if (!state || !Number.isFinite(micros)) throw new Error('Live connection sent an unexpected craft');
+  return [String(r.entity_id), { state, at: Math.round(micros / 1000) }];
+}));
+
+export const liveQueries = (playerId: string) => [
+  `SELECT * FROM equipment_state WHERE entity_id = ${playerId}`,
+  `SELECT * FROM equipment_preset_state WHERE player_entity_id = ${playerId}`,
+  `SELECT * FROM passive_craft_state WHERE owner_entity_id = ${playerId}`,
+];

@@ -1,0 +1,23 @@
+# Opens pull requests to update npm packages. Nothing is updated until one is merged.
+# Security fixes are switched on in the repo's settings, and don't wait for the cooldown.
+# GitHub Actions aren't here: the repo only runs approved ones at an exact commit, so an update has to be approved first.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    # Harmful releases are usually found and pulled within days.
+    cooldown:
+      default-days: 14
+    # The version check needs a label at the start of each title. The colon is added automatically.
+    commit-message:
+      prefix: chore
+    groups:
+      small-updates:
+        update-types: [minor, patch]
+    ignore:
+      # These describe Node itself, so they stay on the Node version the app uses.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
