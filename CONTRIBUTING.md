@@ -124,7 +124,4 @@ If it changes what `src/gamedata/recipes.ts` keeps, also raise the number in `re
 
 ## Screens
 
-- Left-aligned text, short lines, and as few words as possible
-- Everything works with a keyboard
-- Never rely on colour alone. Add an icon or a word
-- Text can be made bigger in Settings, so use `rem` for text sizes
+Follow the [style guide](docs/Style.md). It covers how screens look and behave, and the accessibility standard they should meet.
