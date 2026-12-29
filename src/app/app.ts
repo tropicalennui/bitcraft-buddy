@@ -26,7 +26,7 @@ export function createApp({ source, items, book, store, tabs, reload, dev = fals
   const screens = new Set<(state: AppState) => void>();
   let failing = false, leading = false, telling = false;
   let live: Live | null = null, about = store.player()?.id, followed = '', asked = '', unfollow = () => {};
-  const grind = createGrind(items, book);
+  const grind = createGrind(items, book, () => ({ skills: store.snapshot()?.skills, learned: live?.learned ?? null, hide: store.prefs().hide }));
 
   const owned = () => {
     const snapshot = store.snapshot();
@@ -35,7 +35,7 @@ export function createApp({ source, items, book, store, tabs, reload, dev = fals
   function look(): Pick<AppState, 'snapshot' | 'goals' | 'grind'> {
     const snapshot = store.snapshot(), goals = store.goals(store.player()?.id ?? ''), steps = grind.steps(goals, snapshot, store.prefs(), live);
     const known = typeof steps !== 'string', have = owned();
-    return { snapshot, goals: progress(goals, have, known ? steps : []), grind: known && snapshot ? grind.lines(steps, snapshot, have) : known ? 'loading' : steps };
+    return { snapshot, goals: progress(goals, have, known ? steps : []), grind: known && snapshot ? grind.lines(steps, have) : known ? 'loading' : steps };
   }
   const state = (): AppState => ({ dev, player: store.player(), gear: live?.gear ?? null, professions: live?.professions ?? [], ...look(), failing });
   /** Several things often change together, so the screens hear about them once. */
@@ -186,8 +186,8 @@ export function createApp({ source, items, book, store, tabs, reload, dev = fals
     removeGoal: (which: Which) => changeGoals((goals) => removeGoal(goals, which)),
     moveGoal: (which: Which, way: 'up' | 'down') => changeGoals((goals) => moveGoal(goals, which, way === 'up' ? -1 : 1)),
     prefs: (): Prefs => store.prefs(),
-    waysToMake: ({ type, id }: Which) => grind.ways(`${type}:${id}`, owned(), store.snapshot()?.skills),
-    findChoices: (name: string) => grind.findChoices(name, owned()),
+    waysToMake: ({ type, id }: Which) => grind.ways(`${type}:${id}`, owned()),
+    findChoices: (name: string, all?: boolean) => grind.findChoices(name, owned(), all),
     chosenRecipes: (recipes: Prefs['recipes']) => grind.chosen(recipes),
     savePrefs(prefs: Prefs) {
       store.savePrefs(readPrefs(prefs));

@@ -3,7 +3,7 @@ import type { Book, Key, Recipe, Source } from '../planner/book.ts';
 import { createKept, type Row } from './download.ts';
 import type { Shelf } from './shelf.ts';
 
-interface Tables { items: Row[]; cargo: Row[]; lists: Row[]; crafting: Row[]; extraction: Row[]; skills: Row[]; stations: Row[] }
+interface Tables { items: Row[]; cargo: Row[]; lists: Row[]; crafting: Row[]; extraction: Row[]; skills: Row[]; stations: Row[]; knowledge: Row[] }
 /** How many you get on average, how likely you are to get any, and whether it's always the same amount. */
 interface Yield { average: number; chance: number; sure: boolean }
 type Stack = { item_type: ItemType; item_id: number; quantity: number };
@@ -15,12 +15,12 @@ const BY_TAG: Record<string, string> = { Animal: 'Hunting', 'Trade Good': 'Merch
 /** Gathering that gives something this much less often than the resource's main item is only a lucky extra. */
 const MAIN = 0.25;
 
-/** "The Art of Cheating". Recipes that need it are the developers' own. */
+/** "The Art of Cheating". Recipes that need it are the developers' own. For plants you farm, that's the only kind there is, as planting isn't a recipe. */
 const CHEATING = 12345;
 
 const RARITIES = ['Default', 'Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic'];
 
-export function toBook({ items, cargo, lists, crafting, extraction, skills, stations }: Tables): Book {
+export function toBook({ items, cargo, lists, crafting, extraction, skills, stations, knowledge }: Tables): Book {
   const listOf = new Map(items.filter((i) => i.item_list_id).map((i) => [`Item:${i.id}` as Key, Number(i.item_list_id)]));
   const chances = new Map(lists.map((l) => [Number(l.id), list<{ probability: number; items: Stack[] }>(l.possibilities)]));
   const skillName = new Map(skills.map((s) => [Number(s.id), String(s.name)]));
@@ -83,10 +83,10 @@ export function toBook({ items, cargo, lists, crafting, extraction, skills, stat
     const gives = orBetter(open(list<Stack>(r.crafted_item_stacks)));
     // Repairs and the like use up the item they make, so they're no way to get one.
     if (!uses.length || uses.some(([k]) => gives.has(k))) continue;
-    const [skill, level] = needs(r), id = Number(r.id), station = stationOf(r);
+    const [skill, level] = needs(r), id = Number(r.id), station = stationOf(r), learn = list<number>(r.required_knowledges);
     recipes[id] = {
-      id, skill, level, trains: trainsOf(r), uses, unpacks: String(r.name).startsWith('Unpack'), secret: list(r.required_knowledges).length > 0,
-      ...(list(r.required_knowledges).includes(CHEATING) && { never: true }),
+      id, skill, level, trains: trainsOf(r), uses, unpacks: String(r.name).startsWith('Unpack'), learn: learn.filter((k) => k !== CHEATING),
+      ...(learn.includes(CHEATING) && { never: true }),
       ...(station && { station }),
       ...(r.is_passive === true && { seconds: Number(r.time_requirement) }),
       gives: Object.fromEntries([...gives].map(([k, y]) => [k, { average: y.average, sure: y.sure }])),
@@ -116,13 +116,18 @@ export function toBook({ items, cargo, lists, crafting, extraction, skills, stat
       if (skill && !sources[k]) sources[k] = { skill, level: 0, trains: skill, main: false, average: 0 };
     }
   }
-  return { recipes, makes, tiers, currency, sources };
+  const needed = new Set(Object.values(recipes).flatMap((r) => r.learn));
+  return {
+    recipes, makes, tiers, currency, sources,
+    knowledge: Object.fromEntries(knowledge.filter((n) => needed.has(Number(n.id))).map((n) => [Number(n.id), String(n.name)])),
+  };
 }
 
 /** Change the number in the name whenever `Book` changes, so an older kept file isn't used. */
-export const createBook = (shelf: Shelf, get?: typeof fetch) => createKept(shelf, 'recipes-5', async (download) => {
+export const createBook = (shelf: Shelf, get?: typeof fetch) => createKept(shelf, 'recipes-6', async (download) => {
   // One at a time: the biggest is 12 MB, and there's no hurry.
   const items = await download('item_desc'), cargo = await download('cargo_desc'), lists = await download('item_list_desc');
   const extraction = await download('extraction_recipe_desc'), skills = await download('skill_desc'), stations = await download('building_type_desc');
-  return toBook({ items, cargo, lists, extraction, skills, stations, crafting: await download('crafting_recipe_desc') });
+  const knowledge = await download('secondary_knowledge_desc');
+  return toBook({ items, cargo, lists, extraction, skills, stations, knowledge, crafting: await download('crafting_recipe_desc') });
 }, get);

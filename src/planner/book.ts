@@ -16,9 +16,9 @@ export interface Recipe {
   seconds?: number;
   /** Only worth it when you already have the package. */
   unpacks: boolean;
-  /** Has to be learned first. */
-  secret: boolean;
-  /** Needs something players can't learn, so it's never offered as a choice. */
+  /** What has to be learned first, by its number in `Book.knowledge`. */
+  learn: number[];
+  /** Needs something players can't learn, so it's never offered as a choice, and only used when there's no other way. */
   never?: boolean;
 }
 
@@ -33,16 +33,29 @@ export interface Book {
   tiers: Record<Key, number>;
   /** Tokens, which are better kept for something else. */
   currency: Key[];
+  /** Names of the things recipes need you to learn. */
+  knowledge: Record<number, string>;
 }
 
+/** What the player can make, as far as that's known. */
+export interface Able {
+  /** A recipe that's a last resort, such as one that may not have been learned. */
+  last: (r: Recipe) => boolean;
+  /** Recipes this says no to are only used when there's no other way. */
+  can: (r: Recipe) => boolean;
+}
+export const ANYONE: Able = { last: (r) => r.learn.length > 0, can: () => true };
+/** Lower ones are always used first, however much simpler the others are. */
+export const rankOf = (r: Recipe, able: Able) => (r.never ? 2 : able.can(r) ? 0 : 1);
+
 /** In swings of a tool, roughly. Each tier is harder to come by than the one before. */
-const HUNT = 200, TOKEN = 5000, UNKNOWN = 1e5, CRAFT = 5, SECRET = 1e6;
+const HUNT = 200, TOKEN = 5000, UNKNOWN = 1e5, CRAFT = 5, LAST = 1e6;
 
 /**
  * The simplest recipe for everything, working up from what can be gathered.
  * Following them never goes round in a circle, even where a plant gives back its own seeds.
  */
-export function simplest(book: Book): { effort: Map<Key, number>; recipe: Map<Key, number> } {
+export function simplest(book: Book, able = ANYONE): { effort: Map<Key, number>; recipe: Map<Key, number> } {
   const effort = new Map<Key, number>(), recipe = new Map<Key, number>(), tokens = new Set(book.currency);
   const weight = (k: Key) => 3 ** (book.tiers[k] ?? 0);
   for (const k of Object.keys(book.tiers) as Key[]) {
@@ -67,12 +80,14 @@ export function simplest(book: Book): { effort: Map<Key, number>; recipe: Map<Ke
   for (let changed = true; changed;) {
     changed = false;
     for (const r of usable) {
-      const total = effortOf(r, effort);
+      const total = effortOf(r, effort, able);
       if (total === Infinity) continue;
       for (const k of Object.keys(r.gives) as Key[]) {
         if (book.sources[k]?.main) continue;
-        const now = total / r.gives[k].average;
-        if (now >= (effort.get(k) ?? Infinity) * 0.999 || (recipe.get(k) !== r.id && needs(r.uses, k))) continue;
+        const now = total / r.gives[k].average, old = book.recipes[recipe.get(k) ?? -1];
+        const gain = old ? rankOf(old, able) - rankOf(r, able) : 0;
+        const better = gain ? gain > 0 : now < (effort.get(k) ?? Infinity) * 0.999;
+        if (!better || (old !== r && needs(r.uses, k))) continue;
         effort.set(k, now);
         recipe.set(k, r.id);
         changed = true;
@@ -82,5 +97,5 @@ export function simplest(book: Book): { effort: Map<Key, number>; recipe: Map<Ke
   return { effort, recipe };
 }
 
-export const effortOf = (r: Recipe, effort: Map<Key, number>) =>
-  r.uses.reduce((sum, [k, n]) => sum + (effort.get(k) ?? Infinity) * n, CRAFT + (r.secret ? SECRET : 0));
+export const effortOf = (r: Recipe, effort: Map<Key, number>, able: Able) =>
+  r.uses.reduce((sum, [k, n]) => sum + (effort.get(k) ?? Infinity) * n, CRAFT + (able.last(r) || rankOf(r, able) ? LAST : 0));

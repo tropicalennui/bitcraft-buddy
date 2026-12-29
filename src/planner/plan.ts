@@ -1,5 +1,5 @@
 import type { Goal } from '../shared/model.ts';
-import { effortOf, simplest, type Book, type Key, type Recipe } from './book.ts';
+import { ANYONE, effortOf, rankOf, simplest, type Book, type Key, type Recipe } from './book.ts';
 
 /** Somewhere you keep things. Nothing needs collecting from what's already on you. */
 export interface Pile { place: string; onYou: boolean; has: Map<Key, number> }
@@ -28,15 +28,16 @@ const TINY = 1e-9;
 const NO_SKILL = { skill: '', level: 0, trains: '' };
 
 /** Works out every step towards all the goals, in priority order. Each thing you own is only promised once. */
-export function createPlanner(book: Book) {
-  const { effort, recipe: best } = simplest(book);
+export function createPlanner(book: Book, able = ANYONE) {
+  const { effort, recipe: best } = simplest(book, able);
   const ways = new Map<Key, Recipe[]>();
-  /** The recipes for something, simplest first. */
+  /** The recipes for something, simplest first. Any you can't make come last, unless there's no other way. */
   function waysOf(k: Key): Recipe[] {
     let found = ways.get(k);
     if (!found) {
-      const cost = (r: Recipe) => (best.get(k) === r.id ? 0 : Math.min(Number.MAX_VALUE, effortOf(r, effort) / r.gives[k].average));
-      found = (book.makes[k] ?? []).map((id) => book.recipes[id]).sort((a, b) => cost(a) - cost(b) || a.id - b.id);
+      const rank = (r: Recipe) => (best.get(k) === r.id ? -1 : rankOf(r, able));
+      const cost = (r: Recipe) => Math.min(Number.MAX_VALUE, effortOf(r, effort, able) / r.gives[k].average);
+      found = (book.makes[k] ?? []).map((id) => book.recipes[id]).sort((a, b) => rank(a) - rank(b) || cost(a) - cost(b) || a.id - b.id);
       ways.set(k, found);
     }
     return found;
@@ -74,10 +75,11 @@ export function createPlanner(book: Book) {
       if (mine && (!mine.unpacks || mine.uses.every(([u, n]) => left(u) >= n * crafts(mine)))) return mine;
       const before = chosen.get(k);
       if (before) return open(before) ? before : null;
+      const first = ways.find((r) => !r.unpacks), worst = first ? rankOf(first, able) : Infinity;
       // Things that are goals themselves are being saved, so they don't count as there to use.
-      const ready = ways.find((r) => r.uses.every(([u, n]) => !wanted.has(u) && left(u) >= n * crafts(r)));
+      const ready = ways.find((r) => rankOf(r, able) <= worst && r.uses.every(([u, n]) => !wanted.has(u) && left(u) >= n * crafts(r)));
       if (ready) return ready;
-      return book.sources[k]?.main ? null : ways.find((r) => !r.unpacks) ?? null;
+      return book.sources[k]?.main ? null : first ?? null;
     }
 
     interface Got { ready: number; collect: [Pile, number][]; gather: number }

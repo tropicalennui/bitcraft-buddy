@@ -2,11 +2,15 @@
   import type { Item, Snapshot, Way } from '../src/shared/model.ts';
   import { waysToMake } from './api.ts';
   import Icon from './Icon.svelte';
+  import Needs from './Needs.svelte';
   import { amount } from './items.ts';
 
-  let { item, now, snapshot, choose }: { item: Pick<Item, 'type' | 'id' | 'name'>; now: number | null; snapshot: Snapshot | null; choose: (recipe: number) => void } = $props();
+  let { item, now, hide, snapshot, choose }: { item: Pick<Item, 'type' | 'id' | 'name'>; now: number | null; hide: boolean; snapshot: Snapshot | null; choose: (recipe: number) => void } = $props();
   // What you own changes with each refresh.
-  const ways = $derived.by(() => { void snapshot; return waysToMake(item); });
+  const all = $derived.by(() => { void snapshot; return waysToMake(item); });
+  // The one in use always shows, so it never looks like nothing is chosen.
+  const ways = $derived(hide ? all.filter((w) => !w.needs.length || w.id === now) : all);
+  const hidden = $derived(all.length - ways.length);
   /** Twice as many as fit without scrolling. */
   const MANY = 11;
   let typed = $state('');
@@ -27,9 +31,12 @@
     {#each shown as w (w.id)}
       <button aria-pressed={w.id === now} onclick={() => choose(w.id)}>
         <span class="mark" class:on={w.id === now}>{#if w.id === now}<Icon name="tick" />{/if}</span>
-        <span><b>{w.uses.map((u) => `${u.name} ×${amount(u.quantity)}`).join(', ')}</b><span class="detail">{detail(w)}</span></span>
-        {#if w.needs !== null}<span class="needs"><Icon name="lock" />Needs {w.skill} {w.needs}</span>{/if}
+        <span class="what">
+          <span><b>{w.uses.map((u) => `${u.name} ×${amount(u.quantity)}`).join(', ')}</b><span class="detail">{detail(w)}</span></span>
+          <Needs needs={w.needs} />
+        </span>
       </button>
     {:else}<p role="status">No matches</p>{/each}
   </div>
+  {#if hidden}<p class="hid">{hidden} hidden, because you can't make {hidden === 1 ? 'it' : 'them'}</p>{/if}
 </div>

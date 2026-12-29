@@ -24,6 +24,8 @@
     lock: '<path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4"/>',
     warn: '<path d="M12 3L2 21h20zM12 10v5M12 18v.01"/>',
     swap: '<path d="M4 8h15l-4-4M20 16H5l4 4"/>',
+    shown: '<path d="M2.5 12c4-6.7 15-6.7 19 0-4 6.7-15 6.7-19 0z"/><circle cx="12" cy="12" r="2.7"/>',
+    hidden: '<path d="M2.5 12c4-6.7 15-6.7 19 0-4 6.7-15 6.7-19 0z"/><circle cx="12" cy="12" r="2.7"/><path d="M4.5 3.5l15 17" stroke="var(--side)" stroke-width="5"/><path d="M4.5 3.5l15 17"/>',
     leave: '<path d="M14 4H5v16h9M10 12h11M17 8l4 4-4 4"/>',
   };
   export type IconName = keyof typeof pictures;

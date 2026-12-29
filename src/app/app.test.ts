@@ -19,8 +19,8 @@ const items = catalogue({
 const snapshot = (): Snapshot => ({ player: mosswick, at: Date.now(), places: [{ id: '1', group: 'you', name: 'Pockets', region: 4, items: [] }], crafts: [], wallet: [], toolbelt: [], gone: [] });
 
 const book: Book = {
-  recipes: { 1: { id: 1, skill: 'Carpentry', level: 20, trains: 'Carpentry', uses: [['Cargo:5', 2]], gives: { 'Item:5': { average: 4, sure: true } }, unpacks: false, secret: false, station: 'Kiln', seconds: 60 } },
-  makes: { 'Item:5': [1] }, sources: { 'Cargo:5': { skill: 'Forestry', level: 1, trains: 'Forestry', main: true, average: 1 } }, tiers: { 'Item:5': 2, 'Cargo:5': 2 }, currency: [],
+  recipes: { 1: { id: 1, skill: 'Carpentry', level: 20, trains: 'Carpentry', uses: [['Cargo:5', 2]], gives: { 'Item:5': { average: 4, sure: true } }, unpacks: false, learn: [], station: 'Kiln', seconds: 60 } },
+  makes: { 'Item:5': [1] }, sources: { 'Cargo:5': { skill: 'Forestry', level: 1, trains: 'Forestry', main: true, average: 1 } }, tiers: { 'Item:5': 2, 'Cargo:5': 2 }, currency: [], knowledge: { 7: 'Tool Bundle' },
 };
 const settle = () => new Promise((r) => setTimeout(r, 15));
 const plank = { type: 'Item', id: 5 } as const, crate = { type: 'Cargo', id: 5 } as const;
@@ -28,7 +28,7 @@ const plank = { type: 'Item', id: 5 } as const, crate = { type: 'Cargo', id: 5 }
 /** Tabs of one browser. The first one opened leads until it's told not to. */
 function browser(shelves: Shelves = memory(), recipes: Book = book) {
   const ears: ((m: Message<News>) => void)[] = [], asked: string[] = [], follows: string[] = [], reloads: number[] = [];
-  const live: Live = { gear: [{ wearing: true, items: [] }], professions: [], crafts: {} };
+  const live: Live = { gear: [{ wearing: true, items: [] }], professions: [], crafts: {}, learned: null };
   const relay = { down: false, answer: snapshot };
   const starts: (() => () => void)[] = [];
   const store = openStore(shelves);
@@ -160,7 +160,7 @@ test('Grind lists the steps, says where things are, and marks skills that are to
   const steps = now().grind;
   assert.ok(Array.isArray(steps));
   assert.deepEqual(steps.map((s) => [s.stage, s.kind, s.item.name, s.quantity, s.from, s.needs]), [
-    [1, 'gather', 'Plank Package', 1, null, null], [1, 'collect', 'Plank Package', 1, 'Regional Bank', null], [2, 'make', 'Simple Plank', 4, null, 20],
+    [1, 'gather', 'Plank Package', 1, null, []], [1, 'collect', 'Plank Package', 1, 'Regional Bank', []], [2, 'make', 'Simple Plank', 4, null, ['Carpentry 20']],
   ]);
   assert.deepEqual(steps[2].uses, [{ name: 'Plank Package', quantity: 2 }]);
   assert.deepEqual(steps.map((s) => s.station), [null, null, 'Kiln']);
@@ -202,8 +202,8 @@ test('recipes to choose from say what you have, and look different from each oth
   const own = (...things: [Stack['type'], number, number][]) => store.saveSnapshot({ ...snapshot(), skills: { Carpentry: 12 }, places: [{ ...snapshot().places[0], items: things.map(([type, id, quantity]) => ({ type, id, name: '', quantity })) }] });
   own(['Cargo', 5, 2]);
   const ways = app.waysToMake(plank);
-  assert.deepEqual([ways[0].id, ways.map((w) => w.id).sort()], [1, [1, 2, 3, 4]], 'the one you have everything for is first');
-  assert.deepEqual([ways[0].uses, ways[0].makes, ways[0].needs], [[{ name: 'Plank Package', quantity: 2, have: 2 }], 4, 20]);
+  assert.deepEqual([ways.slice(0, 2).map((w) => w.id), ways.map((w) => w.id).sort()], [[2, 1], [1, 2, 3, 4]], 'what you can make is first, then what you have everything for');
+  assert.deepEqual([ways[1].uses, ways[1].makes, ways[1].needs], [[{ name: 'Plank Package', quantity: 2, have: 2 }], 4, ['Carpentry 20']]);
   assert.deepEqual(ways.filter((w) => w.id > 2).map((w) => [w.about, w.also]).sort(), [[true, 'Also makes Unknown item 8'], [true, 'Also makes Unknown item 9']]);
   own(['Cargo', 6, 1]);
   assert.ok(app.waysToMake(plank).some((w) => w.id === 6), 'opening a package is a choice once you have one');
@@ -215,4 +215,41 @@ test('recipes to choose from say what you have, and look different from each oth
   assert.deepEqual([made.recipe, made.choice, made.uses[0].name], [2, true, 'Unknown item 7']);
   assert.deepEqual(app.chosenRecipes({ 'Item:5': 7 }), []);
   assert.deepEqual(app.chosenRecipes(store.prefs().recipes).map((c) => [c.item.name, c.recipe, c.uses]), [['Simple Plank', 2, ['Unknown item 7']]]);
+});
+
+test("what you haven't learned is marked, and hiding what you can't make changes the plan", async (t) => {
+  const bench = { ...book.recipes[1], level: 1, station: 'Bench' };
+  const recipes: Book = {
+    ...book, makes: { 'Item:5': [1, 2, 3] },
+    recipes: { 1: { ...bench, learn: [7] }, 2: { ...bench, id: 2, uses: [['Cargo:5', 9]] }, 3: { ...bench, id: 3, level: 20, learn: [7, 8], uses: [['Cargo:5', 1]] } },
+  };
+  const b = browser(memory(), recipes), { app, now, lead } = b.open(), { live, store } = b;
+  live.learned = [];
+  t.after(lead());
+  app.choosePlayer(mosswick);
+  await settle();
+  store.saveSnapshot({ ...snapshot(), skills: { Carpentry: 12 }, places: [{ ...snapshot().places[0], items: [{ ...crate, name: '', quantity: 2 }] }] });
+  await app.addGoal(plank, 4);
+  const see = async (more: object) => {
+    app.savePrefs({ ...defaultPrefs(), ...more });
+    await settle();
+    const made = (now().grind as StepNow[]).find((s) => s.kind === 'make')!;
+    return [made.recipe, made.needs, made.choice];
+  };
+  const needs = () => Object.fromEntries(app.waysToMake(plank).map((w) => [w.id, w.needs]));
+  assert.deepEqual(await see({}), [3, ['Carpentry 20', 'Tool Bundle', 'something to learn'], true], 'the one there is everything for');
+  assert.deepEqual([app.waysToMake(plank).map((w) => w.id), needs()], [[2, 3, 1], { 1: ['Tool Bundle'], 2: [], 3: ['Carpentry 20', 'Tool Bundle', 'something to learn'] }]);
+  assert.deepEqual(await see({ hide: true }), [2, [], false], 'only one is left to choose');
+  assert.deepEqual([app.findChoices('plank').length, app.findChoices('plank', true).length], [0, 1]);
+  assert.deepEqual(await see({ hide: true, recipes: { 'Item:5': 1 } }), [1, ['Tool Bundle'], true], 'a saved choice stays');
+  assert.deepEqual(app.chosenRecipes({ 'Item:5': 1 }).map((c) => c.needs), [['Tool Bundle']]);
+  // Learning it takes the label away.
+  live.learned!.push(7);
+  assert.deepEqual([await see({ hide: true, recipes: { 'Item:5': 1 } }), await see({ hide: true })], [[1, [], true], [1, [], true]]);
+  live.learned = null;
+  app.forget();
+  app.choosePlayer(mosswick);
+  await settle();
+  store.saveSnapshot(snapshot());
+  assert.deepEqual(needs(), { 1: [], 2: [], 3: [] }, "nothing is marked when it isn't known");
 });

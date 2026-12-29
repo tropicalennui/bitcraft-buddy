@@ -2,6 +2,7 @@
   import type { AppState, Snapshot, StepNow } from '../src/shared/model.ts';
   import { timeLeft, type Prefs } from '../src/shared/inventory.ts';
   import Icon from './Icon.svelte';
+  import Needs from './Needs.svelte';
   import { amount, rarity, tier } from './items.ts';
   import Ways from './Ways.svelte';
 
@@ -47,14 +48,14 @@
     <ul>
       {#each steps.filter((s) => s.stage === stage) as s (idOf(s))}
         <li class="step">
-          <span class="chip {s.kind}" class:locked={s.needs !== null}><Icon name={s.kind} />{WORDS[s.kind]}</span>
+          <span class="chip {s.kind}" class:locked={s.needs.length > 0}><Icon name={s.kind} />{WORDS[s.kind]}</span>
           <span>{s.trains}</span>
           <span class="tier">{tier(s.item)}</span>
           <span>
             <b>{s.item.name}</b>
             {#if rarity(s.item)}<span class="soft">{rarity(s.item)}</span>{/if}
-            {s.about ? 'about ' : ''}×{amount(s.quantity)}
-            {#if s.needs !== null}<span class="needs"><Icon name="lock" />Needs {s.skill} {s.needs}</span>{/if}
+            <span class="many">{s.about ? 'about ' : ''}×{amount(s.quantity)}</span>
+            <Needs needs={s.needs} />
             <span class="soft">{more(s)}</span>
           </span>
           {#if s.choice}
@@ -62,7 +63,7 @@
             <button class="swap" data-swap="{s.item.type}:{s.item.id}" aria-expanded={open} aria-label="Choose a recipe for {s.item.name}" title="Choose a recipe" onclick={() => { choosing = open ? '' : idOf(s); }}><Icon name="swap" /></button>
           {/if}
         </li>
-        {#if s.choice && choosing === idOf(s)}<li><Ways item={s.item} now={s.recipe} {snapshot} choose={(id) => choose(s, id)} /></li>{/if}
+        {#if s.choice && choosing === idOf(s)}<li><Ways item={s.item} now={s.recipe} hide={prefs.hide} {snapshot} choose={(id) => choose(s, id)} /></li>{/if}
       {/each}
     </ul>
   {/each}

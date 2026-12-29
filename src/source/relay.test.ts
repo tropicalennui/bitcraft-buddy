@@ -19,6 +19,14 @@ const relay = (claimStatus: number, health: unknown = { ready: true, regions: [{
   }) as typeof fetch,
 });
 
+test('the live connection says what a player has learned', async () => {
+  const asked: string[] = [], tables = { equipment_state: [{ equipment_slots: [] }], knowledge_secondary_state: [{ entries: [[5, [2, []]], [6, [1, []]]] }] };
+  const { follow } = createRelay({ names: async () => () => 'Stick', listen: (_region, queries, answer) => { asked.push(...queries); answer(tables); return () => {}; } });
+  const live = await new Promise<{ learned: number[] | null }>((done) => { follow({ id: me, name: 'Mosswick', region: 4, online: null, lastActive: null }, done); });
+  assert.deepEqual(live.learned, [5]);
+  assert.ok(asked.includes(`SELECT * FROM knowledge_secondary_state WHERE entity_id = ${me}`));
+});
+
 test('only players whose names start with what you typed are found, closest first', async () => {
   // The relay sends every name with the text anywhere in it, in no order.
   const names = ['Old Mossy', 'Mosswick', 'Mossbramble', 'mossfoot', 'Peatmoss', 'MOSS'];

@@ -16,10 +16,12 @@ const book = toBook({
   crafting: [
     craft(1, [stack(1, 2)], [stack(2, 1)], { building_requirement: { building_type: 21, tier: 1 } }), craft(2, [stack(3, 1)], [stack(7, 1)], { is_passive: true, time_requirement: 300, building_requirement: { building_type: 21, tier: 2 } }),
     craft(3, [stack(5, 1), stack(4, 1)], [stack(5, 1)]), craft(4, [stack(1, 1, 'Cargo')], [stack(1, 100)], { name: 'Unpack {1}', experience_per_progress: [{ skill_id: 6, quantity: 0 }], level_requirements: [{ skill_id: 1, level: 1 }], required_knowledges: [9] }),
+    craft(5, [stack(4, 1)], [stack(9, 1)], { required_knowledges: [12345] }),
   ],
   extraction: [{ id: 1, experience_per_progress: [{ skill_id: 5, quantity: 0.4 }], level_requirements: [{ skill_id: 5, level: 3 }], extracted_item_stacks: [{ item_stack: stack(1, 2), probability: 0.05 }, { item_stack: stack(4, 1), probability: 0.001 }] }],
   skills: [{ id: 1, name: 'ANY' }, { id: 5, name: 'Mining' }, { id: 6, name: 'Smithing' }],
   stations: [{ id: 21, name: 'Kiln' }],
+  knowledge: [{ id: 9, name: 'Tool Bundle' }, { id: 10, name: 'A Good Story' }],
 });
 
 test('random outputs are opened up, with their averages', () => {
@@ -45,8 +47,13 @@ test('recipes that use up what they make are left out', () => {
   assert.deepEqual(book.makes['Item:5'], [2]);
 });
 
+test('recipes say what has to be learned, and only those names are kept', () => {
+  assert.deepEqual([book.recipes[1].learn, book.recipes[4].learn, book.knowledge], [[], [9], { 9: 'Tool Bundle' }]);
+  assert.deepEqual([book.recipes[5].learn, book.recipes[5].never, book.recipes[4].never], [[], true, undefined], "the developers' own aren't something to learn");
+});
+
 test('packages, tokens and tiers are recognised', () => {
-  assert.deepEqual([book.recipes[4].unpacks, book.recipes[4].secret, book.recipes[4].skill], [true, true, '']);
+  assert.deepEqual([book.recipes[4].unpacks, book.recipes[4].skill], [true, '']);
   assert.deepEqual([book.currency, book.tiers['Cargo:1']], [['Item:8'], 0]);
 });
 
