@@ -36,9 +36,9 @@ test('banks only show their region when there is more than one', () => {
 });
 
 test('damaged settings fall back to safe ones', () => {
-  assert.deepEqual(readPrefs({ sort: 'constructor', own: { a: 'za', b: 'nope', '<x>': 'az' }, off: ['bank', 'you', 'moon'], textSize: 900, recipes: { 'Item:5': 7, 'Cargo:5': '7', 'Thing:5': 7, 'Item:x': 7 } }),
-    { sort: 'none', own: { a: 'za' }, off: ['bank'], textSize: 24, regions: [], claims: [], skip: [], recipes: { 'Item:5': 7 } });
-  assert.equal(readPrefs(null).textSize, 17);
+  assert.deepEqual(readPrefs({ sort: 'constructor', own: { a: 'za', b: 'nope', '<x>': 'az' }, off: ['bank', 'you', 'moon'], textSize: 900, recipes: { 'Item:5': 7, 'Cargo:5': '7', 'Thing:5': 7, 'Item:x': 7 }, hide: 'yes' }),
+    { sort: 'none', own: { a: 'za' }, off: ['bank'], textSize: 24, regions: [], claims: [], skip: [], recipes: { 'Item:5': 7 }, hide: false });
+  assert.deepEqual([readPrefs(null).textSize, readPrefs({ hide: true }).hide], [17, true]);
 });
 
 test('ages read naturally', () => {

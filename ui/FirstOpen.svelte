@@ -85,6 +85,6 @@
       </div>
     </div>
     <p role="status">{message}</p>
-    <div role="status">{#if hidden}<p class="warn"><Icon name="warn" />This is a private window, so your goals and settings will be lost when you close it.</p>{/if}</div>
+    <div role="status">{#if hidden}<p class="warn"><Icon name="warn" />This is a private window, so your To Do list and settings will be lost when you close it.</p>{/if}</div>
   </div>
 </main>

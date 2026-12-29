@@ -23,10 +23,11 @@ Anything you look up by name gets a drop-down that suggests as you type, with no
 - Names that start with what you typed come first, then the ones that only contain it. Players are the exception: only names that start with it are shown.
 - The name is on the left. What tells it apart, such as its region or tier, is on the right.
 - When there's a lot to search, start with what's most likely, such as the player's own region. The last row in the list shows the rest.
-- When nothing matches, it says so.
+- When nothing matches, it says so, and whether that's because some are hidden.
 - The box is only as wide as what goes in it needs.
 - After you pick something that goes in a list, the box empties, and the new row shows under it.
 - Ask the relay for as little as possible. Wait for a pause in typing, and reuse the last answer when it already covers what was typed.
+- In a list to choose from, what you can use now comes first.
 - A long list to choose from, such as recipes, gets its own search box once it needs more than about two screens of scrolling.
 
 A box that filters what's already on the page, like the one in My Inventory, has no drop-down.
@@ -38,10 +39,12 @@ A box that filters what's already on the page, like the one in My Inventory, has
 | Main | Solid yellow, dark text | The one thing you came to do, such as **Add** or **Done**. One at most in each place |
 | Other | Thin outline, with words | Anything else that needs words, such as **Save to a file** |
 | On a row | Small outlined square, icon only | Things you do to that row, such as remove or move. Always on the right, with ✕ last |
-| On or off | Tick box | Settings that switch something |
+| Show or hide | Small outlined square with an eye | Leaving some things out of a list. It goes to the right of the list's name |
+| On or off | Tick box | Any other setting that switches something |
 
 - Use a small icon instead of a word when its meaning is obvious and it repeats on every row.
 - Every icon button shows what it does when you point at it.
+- Touch screens can't do that. When pressing an icon only changes something you can't see straight away, a few words beside it say what happened, then go away after 5 seconds.
 - Buttons say what will happen: **Save to a file**, not **OK**.
 - Ask first when something can't be undone, like **Forget me**, and always offer **Cancel**. Removing one row doesn't ask, because it's easy to add again.
 - Buttons are 44 pixels high, even when the icon is small. In a tight spot they can be a bit smaller, but never under 24.
@@ -60,6 +63,7 @@ One simple outline style, all drawn for this app. Never use the game's own. Each
 | Tick | Finished, or what you're wearing |
 | Yellow triangle | Warning |
 | Padlock | You can't do this yet |
+| Eye | Everything is shown. With a line through it, some things are hidden |
 | Clock | Waiting, or how fresh the data is |
 
 Filters that would wrap onto a second line switch to icons only.
@@ -84,7 +88,9 @@ Filters that would wrap onto a second line switch to icons only.
 - Left-aligned, with short lines. Only the first page and the version number are centred.
 - Keep pages uncluttered. Put longer explanations behind a small link.
 - Warnings go on one line, with their icon.
+- Side remarks, like how many are hidden, are small, on the right, and close to what they're about.
 - Nothing breaks with bigger text or in a narrow window.
+- What wraps onto a second line lines up with the text above it, not with the icon or tick beside it.
 - In Settings, each subject has its own panel: its name, then its search box, then its list.
 - Nothing jumps around while it's loading.
 

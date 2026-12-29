@@ -1,6 +1,6 @@
 import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { createListen, parseRow, toGearSets, toLiveCrafts, toProfessions, type Row, type Tables } from './live.ts';
+import { createListen, parseRow, toGearSets, toLearned, toLiveCrafts, toProfessions, type Row, type Tables } from './live.ts';
 
 // All made up. The IDs are deliberately too big for a normal JavaScript number.
 const me = '9007199254740993001';
@@ -31,6 +31,12 @@ test('crafts that run by themselves say when they started', () => {
   const row = (status: number) => ({ entity_id: me, status: [status, {}], timestamp: { __timestamp_micros_since_unix_epoch__: 5_000_000 } });
   assert.deepEqual([0, 1, 2].map((n) => toLiveCrafts([row(n)])[me]), [{ state: 'queued', at: 5000 }, { state: 'going', at: 5000 }, { state: 'done', at: 5000 }]);
   assert.throws(() => toLiveCrafts([row(9)]));
+});
+
+test("only what's been learned counts, and not knowing isn't the same as nothing", () => {
+  const learned = (entries: unknown) => toLearned([{ entity_id: me, entries }]);
+  assert.deepEqual([learned([[5, [2, []]], [6, [1, []]], [7, [0, []]], [8, [2, []]]]), learned([])], [[5, 8], []]);
+  assert.deepEqual([toLearned(), toLearned([]), learned(undefined), learned([[5]]), learned([['5', [2, []]]])], [null, null, null, null, null]);
 });
 
 type Socket = ReturnType<NonNullable<Parameters<typeof createListen>[0]>>;

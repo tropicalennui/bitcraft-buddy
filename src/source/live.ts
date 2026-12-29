@@ -120,8 +120,18 @@ export const toLiveCrafts = (rows: Row[]): Record<string, LiveCraft> => Object.f
   return [String(r.entity_id), { state, at: Math.round(micros / 1000) }];
 }));
 
+const LEARNED = 2;
+/** What the player has learned, by number. Null when that isn't known, which never means they've learned nothing. */
+export function toLearned([row]: Row[] = []): number[] | null {
+  // Each entry is [number, [state, []]]. Things that have only been found have a lower state.
+  const entries = row?.entries as [number, [number, unknown]][] | undefined;
+  if (!Array.isArray(entries) || !entries.every((e) => Number.isInteger(e?.[0]) && Number.isInteger(e[1]?.[0]))) return null;
+  return entries.filter(([, [state]]) => state === LEARNED).map(([id]) => id);
+}
+
 export const liveQueries = (playerId: string) => [
   `SELECT * FROM equipment_state WHERE entity_id = ${playerId}`,
   `SELECT * FROM equipment_preset_state WHERE player_entity_id = ${playerId}`,
   `SELECT * FROM passive_craft_state WHERE owner_entity_id = ${playerId}`,
+  `SELECT * FROM knowledge_secondary_state WHERE entity_id = ${playerId}`,
 ];

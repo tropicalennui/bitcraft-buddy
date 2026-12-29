@@ -1,18 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Goal } from '../shared/model.ts';
-import type { Book, Key, Recipe } from './book.ts';
+import type { Able, Book, Key, Recipe } from './book.ts';
 import { createPlanner, type Coming, type Pile, type Step } from './plan.ts';
 
 // Made-up things: trunk 1, log 2, plank 3, bucket 4, plank package 5, plant 6, seeds 7, fibre 8, token 9, chair 10
 const k = (id: number): Key => `Item:${id}`;
 const recipe = (id: number, gives: [number, number][], uses: [number, number][], more: Partial<Recipe> = {}): Recipe =>
-  ({ id, skill: 'Carpentry', level: 1, trains: 'Carpentry', uses: uses.map(([i, n]) => [k(i), n]), gives: Object.fromEntries(gives.map(([i, n]) => [k(i), { average: n, sure: true }])), unpacks: false, secret: false, ...more });
+  ({ id, skill: 'Carpentry', level: 1, trains: 'Carpentry', uses: uses.map(([i, n]) => [k(i), n]), gives: Object.fromEntries(gives.map(([i, n]) => [k(i), { average: n, sure: true }])), unpacks: false, learn: [], ...more });
 function bookOf(recipes: Recipe[], more: Partial<Book> = {}): Book {
   const makes: Book['makes'] = {};
   for (const r of recipes) for (const g of Object.keys(r.gives) as Key[]) (makes[g] ??= []).push(r.id);
   const main = { skill: 'Forestry', level: 1, trains: 'Forestry', main: true, average: 1 };
-  return { recipes: Object.fromEntries(recipes.map((r) => [r.id, r])), makes, sources: { [k(1)]: main, [k(7)]: { ...main, main: false, average: 0.01 } }, tiers: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => [k(i), 1])), currency: [k(9)], ...more };
+  return { recipes: Object.fromEntries(recipes.map((r) => [r.id, r])), makes, sources: { [k(1)]: main, [k(7)]: { ...main, main: false, average: 0.01 } }, tiers: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => [k(i), 1])), currency: [k(9)], knowledge: {}, ...more };
 }
 const usual = [
   recipe(1, [[2, 6]], [[1, 1]]), recipe(2, [[3, 1]], [[2, 3]]), recipe(3, [[4, 10]], [[3, 1]]),
@@ -22,7 +22,7 @@ const usual = [
 const goal = (id: number, quantity: number, finished = false): Goal => ({ type: 'Item', id, name: '', tier: 1, rarity: 'Common', quantity, finished });
 const pile = (place: string, has: [number, number][]): Pile => ({ place, onYou: place === 'you', has: new Map(has.map(([i, n]) => [k(i), n])) });
 const say = (s: Step) => `${s.stage} ${s.kind} ${s.key.slice(5)} x${s.quantity}${'from' in s ? ` from ${s.from}` : ''}`;
-const run = (book: Book, goals: Goal[], piles: Pile[] = [], under: Coming[] = [], saved: Record<string, number> = {}) => createPlanner(book).plan(goals, piles, under, saved).map(say);
+const run = (book: Book, goals: Goal[], piles: Pile[] = [], under: Coming[] = [], saved: Record<string, number> = {}, able?: Able) => createPlanner(book, able).plan(goals, piles, under, saved).map(say);
 const coming = (state: Coming['state'], id: number, quantity: number, more: Partial<Coming> = {}): Coming => ({ state, place: 'Kiln', key: k(id), quantity, about: false, trains: '', until: null, queued: false, done: 0, ...more });
 
 test('works down to what can be gathered, in whole crafts', () => {
@@ -73,8 +73,29 @@ test('plants that give back their own seeds never go round in a circle', () => {
 });
 
 test('tokens and recipes you have to learn are a last resort', () => {
-  const book = bookOf([recipe(1, [[3, 9]], [[9, 1]]), recipe(2, [[3, 9]], [[1, 1]], { secret: true }), recipe(3, [[3, 1]], [[1, 5]])]);
+  const book = bookOf([recipe(1, [[3, 9]], [[9, 1]]), recipe(2, [[3, 9]], [[1, 1]], { learn: [7] }), recipe(3, [[3, 1]], [[1, 5]])]);
   assert.deepEqual(run(book, [goal(3, 1)]), ['1 gather 1 x5', '2 make 3 x1']);
+  assert.deepEqual(run(book, [goal(3, 1)], [], [], {}, { last: () => false, can: () => true }), ['1 gather 1 x1', '2 make 3 x9'], 'but not once you have learned them');
+});
+
+test("recipes you can't make are only used when there's no other way", () => {
+  // The first way to make planks is simpler, and what the others need is there already.
+  const book = bookOf([recipe(1, [[3, 1]], [[1, 1]]), recipe(2, [[3, 1]], [[1, 90]]), recipe(3, [[4, 1]], [[3, 1]])]);
+  const without = (...ids: number[]): Able => ({ last: () => false, can: (r) => !ids.includes(r.id) });
+  const makes = (able: Able, saved = {}, piles: Pile[] = []) => createPlanner(book, able).plan([goal(4, 1)], piles, [], saved).flatMap((s) => (s.kind === 'make' ? [s.recipe] : []));
+  assert.deepEqual([makes(without()), makes(without(1))], [[1, 3], [2, 3]]);
+  assert.deepEqual(makes(without(1), {}, [pile('you', [[1, 1]])]), [2, 3], 'even with everything for one of them');
+  assert.deepEqual([makes(without(1, 2)), makes(without(3))], [[1, 3], [1, 3]], 'a step is never left out');
+  assert.deepEqual(makes(without(1), { [k(3)]: 1 }), [1, 3], 'your own choice stays');
+  const own = (...more: Recipe[]) => run(bookOf([recipe(1, [[3, 1]], [[1, 1]], { never: true }), ...more]), [goal(3, 1)]).at(-1);
+  assert.deepEqual([own(recipe(2, [[3, 2]], [[1, 90]])), own()], ['2 make 3 x2', '2 make 3 x1'], "the same goes for the developers' own");
+  assert.equal(run(bookOf([recipe(1, [[3, 1]], [[1, 1]], { never: true }), recipe(2, [[3, 2]], [[1, 90]])]), [goal(3, 1)], [], [], {}, without(2)).at(-1), '2 make 3 x2', "and they come after ones you can't make yet");
+});
+
+test("avoiding a recipe never sends you round in a circle", () => {
+  // Plants only come from seeds. The only seeds you could make come from plants.
+  const book = bookOf([recipe(1, [[6, 1]], [[7, 1]]), recipe(2, [[7, 2]], [[6, 1]]), recipe(3, [[7, 1]], [[1, 1]])], { sources: { [k(1)]: { skill: 'Forestry', level: 1, trains: 'Forestry', main: true, average: 1 } } });
+  assert.deepEqual(run(book, [goal(6, 1)], [], [], {}, { last: () => false, can: (r) => r.id !== 3 }), ['1 gather 1 x1', '2 make 7 x1', '3 make 6 x1']);
 });
 
 test("what's under way counts, so you aren't sent for more", () => {

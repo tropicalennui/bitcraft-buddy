@@ -47,13 +47,13 @@
 
 <div class="panel">
   <h2>Backup</h2>
-  <div class="set"><span>Goals and settings</span><span>
+  <div class="set"><span>To Do list and settings</span><span>
     <button class="plain" onclick={save}>Save to a file</button>
     <button class="plain" bind:this={start} onclick={() => picker.click()}>Import</button>
   </span></div>
   <input type="file" accept=".json,application/json" hidden bind:this={picker} onchange={pick} aria-label="Backup file">
   {#if found}
-    <div class="set" role="group" aria-labelledby="replacing"><span id="replacing">Replace your goals and settings with the ones in this file? It has {found.goals.length} {found.goals.length === 1 ? 'goal' : 'goals'}.</span><span>
+    <div class="set" role="group" aria-labelledby="replacing"><span id="replacing">Replace your To Do list and settings with the ones in this file? Its list has {found.goals.length} {found.goals.length === 1 ? 'item' : 'items'}.</span><span>
       <button class="plain" bind:this={no} onclick={cancel}>Cancel</button>
       <button class="plain" onclick={replace}>Replace</button>
     </span></div>

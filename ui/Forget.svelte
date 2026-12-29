@@ -29,7 +29,7 @@
 </script>
 
 {#if asking}
-  <div class="set" role="group" aria-labelledby="forgetting"><span id="forgetting">Forget you? This removes your goals and settings from this browser.</span><span>
+  <div class="set" role="group" aria-labelledby="forgetting"><span id="forgetting">Forget you? This removes your To Do list and settings from this browser.</span><span>
     <button class="plain" bind:this={no} onclick={cancel}>Cancel</button>
     <button class="plain" onclick={save}>Save to a file</button>
     <button class="plain" onclick={forget}>Forget me</button>

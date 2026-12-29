@@ -3,9 +3,9 @@ import type { Claim, Group, Place, Stack } from './model.ts';
 export type Order = 'none' | 'az' | 'za' | 'most' | 'least';
 /**
  * `regions` is empty until you choose, which means all of them. `skip` lists places that don't count towards crafting.
- * `recipes` holds the recipe you've chosen for an item, by keys like `Item:5`.
+ * `recipes` holds the recipe you've chosen for an item, by keys like `Item:5`. `hide` leaves out the ones you can't make.
  */
-export interface Prefs { sort: Order; own: Record<string, Order>; off: Group[]; textSize: number; regions: number[]; claims: Claim[]; skip: string[]; recipes: Record<string, number> }
+export interface Prefs { sort: Order; own: Record<string, Order>; off: Group[]; textSize: number; regions: number[]; claims: Claim[]; skip: string[]; recipes: Record<string, number>; hide: boolean }
 
 export const GROUPS: Record<Group, string> = {
   you: 'On you', ride: 'Deployables', bank: 'Banks', house: 'Player Housing', claim: 'Claim storage',
@@ -17,7 +17,7 @@ export const CYCLES = { name: ['az', 'za'], amount: ['most', 'least'] } as const
 export type Cycle = keyof typeof CYCLES;
 
 export const TEXT_SIZE = { min: 14, max: 24, start: 17 };
-export const defaultPrefs = (): Prefs => ({ sort: 'none', own: {}, off: [], textSize: TEXT_SIZE.start, regions: [], claims: [], skip: [], recipes: {} });
+export const defaultPrefs = (): Prefs => ({ sort: 'none', own: {}, off: [], textSize: TEXT_SIZE.start, regions: [], claims: [], skip: [], recipes: {}, hide: false });
 
 export const MOST_CLAIMS = 10;
 const isId = (x: unknown): x is string => typeof x === 'string' && /^\d{1,20}$/.test(x);
@@ -38,6 +38,7 @@ export function readPrefs(x: unknown): Prefs {
   if (Number.isInteger(raw.textSize)) p.textSize = Math.min(TEXT_SIZE.max, Math.max(TEXT_SIZE.min, raw.textSize as number));
   if (Array.isArray(raw.regions)) p.regions = [...new Set(raw.regions.filter(isRegion))].sort((a, b) => a - b).slice(0, 50);
   if (Array.isArray(raw.skip)) p.skip = [...new Set(raw.skip.filter(isId))].slice(0, 1000);
+  p.hide = raw.hide === true;
   if (typeof raw.recipes === 'object' && raw.recipes !== null) {
     p.recipes = Object.fromEntries(Object.entries(raw.recipes).filter(([k, v]) => /^(Item|Cargo):\d{1,15}$/.test(k) && Number.isSafeInteger(v)).slice(0, 2000));
   }
