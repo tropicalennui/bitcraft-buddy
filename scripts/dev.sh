@@ -22,7 +22,7 @@ SAFE=(--cap-drop=all --security-opt=no-new-privileges --init)
 LOG=/tmp/app.log # inside the container
 
 stop_here() { printf '%s\n' "$*" >&2; exit 1; }
-answers() { curl -fs -m 2 -o /dev/null "$URL"; }
+answers() { curl -fs -m 2 "$URL" >/dev/null; } # not -o /dev/null, which fails in Git Bash
 port() { podman port $FILTER 2>/dev/null | sed -n 's/.*127\.0\.0\.1://p' | head -1; }
 
 setup() {
