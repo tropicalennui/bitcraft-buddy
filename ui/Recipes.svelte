@@ -4,17 +4,16 @@
   import type { Prefs } from '../src/shared/inventory.ts';
   import { chosenRecipes, findChoices } from './api.ts';
   import Icon from './Icon.svelte';
-  import ItemSearch from './ItemSearch.svelte';
-  import { rarity } from './items.ts';
+  import { about, keyOf as idOf, rarity } from './items.ts';
+  import NameSearch from './NameSearch.svelte';
   import Ways from './Ways.svelte';
 
   let { grind, snapshot, prefs = $bindable() }: { grind: AppState['grind']; snapshot: Snapshot | null; prefs: Prefs } = $props();
-  const idOf = (i: Item) => `${i.type}:${i.id}`;
   const called = (i: Item) => [i.name, rarity(i)].filter(Boolean).join(', ');
   let setting = $state<Item | null>(null);
   let message = $state('');
   let panel: HTMLElement;
-  let box = $state<ItemSearch>();
+  let box = $state<{ clear(): void; focus(): void }>();
   const saved = $derived.by(() => { void grind; return chosenRecipes(prefs.recipes); });
   const rows = $derived<(Omit<Chosen, 'recipe'> & { recipe: number | null })[]>(
     setting && !saved.some((s) => idOf(s.item) === idOf(setting!)) ? [{ item: setting, recipe: null, uses: [] }, ...saved] : saved);
@@ -46,7 +45,7 @@
   {:else if grind === 'failed'}
     <p>The recipes couldn't be downloaded. Trying again soon.</p>
   {:else}
-    <ItemSearch bind:this={box} label="Find an item" find={findChoices} {picked} bind:message />
+    <NameSearch {about} keyOf={idOf} bind:this={box} label="Find an item" find={findChoices} {picked} bind:message />
     <p role="status">{message}</p>
     {#each rows as { item, recipe, uses } (idOf(item))}
       {@const open = setting !== null && idOf(setting) === idOf(item)}

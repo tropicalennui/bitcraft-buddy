@@ -27,7 +27,7 @@
     clearTimeout(timer);
     const mine = ++search, name = typed.trim();
     message = '';
-    const still = found.filter((p) => p.name.toLowerCase().includes(name.toLowerCase()));
+    const still = found.filter((p) => p.name.toLowerCase().startsWith(name.toLowerCase()));
     found = name.length < 2 ? [] : still;
     at = -1;
     if (name.length < 2) return;

@@ -1,10 +1,12 @@
 import type { Claim, Live, Location, Player, Snapshot } from '../shared/model.ts';
 import { createListen, liveQueries, toGearSets, toLiveCrafts, toProfessions, type Listen } from './live.ts';
-import { toClaimPlaces, toClaims, toCrafts, toHousePlaces, toLocation, toPersonalPlaces, toPlayers, toSkills, type NameOf } from './shape.ts';
+import { toClaimPlaces, toCrafts, toHousePlaces, toLocation, toPersonalPlaces, toPlayerClaims, toPlayers, toSkills, type NameOf } from './shape.ts';
 
 /** Where live data comes from. A direct game connection could replace the relay later. */
 export interface GameSource {
+  /** Players whose names start with this, shortest first, so an exact match is always at the top. */
   findPlayers(name: string): Promise<Player[]>;
+  /** Players' claims with this in their name. The ones that start with it come first, shortest first. */
   findClaims(name: string): Promise<Claim[]>;
   load(playerId: string, claims: Claim[]): Promise<Snapshot>;
   /** Keeps one live connection open until the returned function is called. */
@@ -16,8 +18,17 @@ export interface GameSource {
 const GAP_MS = 250;
 /** Levels rarely change, so they're asked for less often. */
 const SKILLS_MS = 5 * 60_000;
+/** The relay asks apps to keep what they fetch for at least a minute. */
+const KEEP_MS = 60_000;
 
 class NotFound extends Error {}
+
+const startsWith = (text: string) => (x: { name: string }) => x.name.toLowerCase().startsWith(text.toLowerCase());
+/** The relay sends every name with the text anywhere in it, in no order. That can be hundreds, so the likeliest go first. */
+function closestFirst<T extends { name: string }>(found: T[], text: string): T[] {
+  const starts = startsWith(text);
+  return found.sort((a, b) => Number(starts(b)) - Number(starts(a)) || a.name.length - b.name.length || a.name.localeCompare(b.name, 'en'));
+}
 
 export function createRelay({ base = 'https://relay.bitcraftsync.app', names, get = fetch, listen = createListen() }: {
   base?: string; names: () => Promise<NameOf>; get?: typeof fetch; listen?: Listen;
@@ -59,9 +70,21 @@ export function createRelay({ base = 'https://relay.bitcraftsync.app', names, ge
     homes.set(player.id, home);
     return home;
   }
+  /** The relay always sends every match, so typing more of a name only narrows down the answer it already gave. */
+  function createSearch<T extends { name: string }>(path: string, shape: (x: unknown) => T[]) {
+    let last = { text: '', at: 0, found: [] as T[] };
+    return async (name: string): Promise<T[]> => {
+      const text = name.toLowerCase();
+      if (text.includes(last.text) && Date.now() - last.at < KEEP_MS) return last.found.filter((x) => x.name.toLowerCase().includes(text));
+      const found = shape(await request(`${path}?name=${encodeURIComponent(name)}`));
+      last = { text, at: Date.now(), found };
+      return [...found];
+    };
+  }
+  const claimsWith = createSearch('/claim', toPlayerClaims), playersWith = createSearch('/player', toPlayers);
   return {
-    findClaims: async (name) => toClaims(await request(`/claim?name=${encodeURIComponent(name)}`)),
-    findPlayers: async (name) => toPlayers(await request(`/player?name=${encodeURIComponent(name)}`)),
+    findClaims: async (name) => closestFirst(await claimsWith(name), name),
+    findPlayers: async (name) => closestFirst((await playersWith(name)).filter(startsWith(name)), name),
     async load(id, claims) {
       const nameOf = await names();
       const gone: string[] = [];

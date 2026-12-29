@@ -71,6 +71,12 @@ export function regionsOf(places: Place[]): { region: number; has: Group[] }[] {
   return [...all].map(([region, has]) => ({ region, has: [...has] })).sort((a, b) => a.region - b.region);
 }
 
+/** Splits claims into the ones in these regions and the rest. With no regions, or when a claim's isn't known, they're all near. */
+export function byRegion(claims: Claim[], regions: number[]): { near: Claim[]; far: Claim[] } {
+  const isNear = (c: Claim) => !regions.length || c.region === null || regions.includes(c.region);
+  return { near: claims.filter(isNear), far: claims.filter((c) => !isNear(c)) };
+}
+
 /** Switches one on or off. At least one always stays on. */
 export function setRegion(now: number[], region: number, on: boolean): number[] {
   const next = on ? [...new Set([...now, region])] : now.filter((r) => r !== region);

@@ -12,9 +12,9 @@ const items = createCatalogue(shelf), book = createBook(shelf);
 const source = createRelay({ names: async () => (await items()).nameOf });
 const app = createApp({ source, items, book, store, tabs: createTabs<News>(), reload: () => location.reload(), dev: 'dev' in document.documentElement.dataset });
 
-const MOST_SHOWN = 20;
+export const MOST_SHOWN = 20;
 export const findPlayers = async (name: string) => (await source.findPlayers(name)).slice(0, MOST_SHOWN);
-export const findClaims = async (name: string) => (await source.findClaims(name)).slice(0, MOST_SHOWN);
+export const findClaims = async (name: string) => source.findClaims(name);
 export const findItems = async (name: string) => (await items()).search(name);
 export const loadLocation = app.location;
 export const findChoices = async (name: string) => app.findChoices(name);
