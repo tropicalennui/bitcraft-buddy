@@ -2,7 +2,12 @@
 
 How to get the app running on your own computer, so you can change it. It takes about 15 minutes, mostly downloads.
 
-> This has only been tested on Linux so far. If something doesn't work on Windows or Mac, please [open an issue](https://github.com/tropicalennui/bitcraft-buddy/issues/new/choose).
+**Start with the guide for your computer,** then come back here for step 2:
+
+- [Windows](docs/Windows.md)
+- [Ubuntu](docs/Ubuntu.md)
+
+> We haven't tested it on a Mac or other kinds of Linux. If something doesn't work, please [open an issue](https://github.com/tropicalennui/bitcraft-buddy/issues/new/choose).
 
 ## 1. What you need first
 
@@ -10,7 +15,7 @@ How to get the app running on your own computer, so you can change it. It takes 
 | --- | --- | --- |
 | [GitHub account](https://github.com/signup) | Your own copy of the code | Free |
 | [Git](https://git-scm.com/downloads) | Downloading the code and sending changes | On Windows, this includes **Git Bash**. Use that for every command here |
-| [Podman](https://podman.io/docs/installation) 5 or newer | Runs the app in a container | On Windows and Mac, also run `podman machine init` once, then `podman machine start` after each restart |
+| [Podman](https://podman.io/docs/installation) 5 or newer, or **6.2 or newer on Windows** | Runs the app in a container | On Windows and Mac, also run `podman machine init` once, then `podman machine start` after each restart |
 | A text editor | Changing the code | Any will do |
 
 You don't need Node, because it's inside the container.

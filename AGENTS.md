@@ -1,6 +1,6 @@
 # Bitcraft Buddy
 
-Read `CONTRIBUTING.md` first. It has the rules, how the code fits together, and what is easy to get wrong. `SETUP.md` covers running it. This file only adds what matters to AI tools and maintainers.
+Read `CONTRIBUTING.md` first. It has the rules, how the code fits together, and what is easy to get wrong. `SETUP.md` covers running it. Check which operating system you're on, and read only its guide: `docs/Windows.md` or `docs/Ubuntu.md`. This file only adds what matters to AI tools and maintainers.
 
 Write everything for a public reader, including commit messages and pull requests. The maintainer's planning notes are kept elsewhere.
 
