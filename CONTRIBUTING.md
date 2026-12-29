@@ -57,6 +57,8 @@ If it goes up, raise the last number: `scripts/dev.sh run npm version --no-git-t
 ## What happens next
 
 1. **We read it,** then let the automatic checks run. They don't start by themselves for new contributors.
+   - Besides the tests, GitHub checks that the app builds, and looks for package problems, mistakes in the code and leaked secrets.
+   - The checks have to pass on top of the newest `main`, so you may need to update your branch first.
 2. **We try it out** in a separate container.
 3. **We merge it, ask for changes, or say why it doesn't fit.** Each merge that changes the app is released straight away.
 
@@ -81,26 +83,7 @@ This is a hobby project, so a reply can take a while.
 
 ## How the code fits together
 
-```
-relay ──► source ──► app ──► ui
-                      │
-        gamedata ──► planner
-                      │
-                    store (this browser)
-```
-
-| Folder | What it does |
-| --- | --- |
-| `src/source/` | Asks the relay for live data, and turns it into our own shapes |
-| `src/gamedata/` | Downloads the game's recipes, and keeps the parts we need |
-| `src/planner/` | Works out the steps. Only calculates: no network, storage or clock |
-| `src/store/` | Saves goals and settings in the browser, and reads backup files |
-| `src/app/` | Joins it all together: refreshing, and sharing between tabs |
-| `src/shared/` | The shapes everything uses, in `model.ts`, and helpers for inventories |
-| `src/server/` | Hands out the page while developing. The app never depends on it |
-| `ui/` | The screens, in [Svelte](https://svelte.dev/docs/svelte/overview). They reach everything else through `ui/api.ts` |
-
-Tests sit beside the code they test, and end in `.test.ts`.
+[How Bitcraft Buddy is built](docs/Architecture.md) covers what each folder does, where the live data comes from, how Grind works out its steps, and how to test it. If you change how any of that works, update it in the same pull request.
 
 ## Adding a feature, step by step
 
@@ -120,7 +103,7 @@ If it changes what `src/gamedata/recipes.ts` keeps, also raise the number in `re
 - **IDs are too big for normal numbers.** Player, claim and building IDs have to stay as text, or they change without warning.
 - **Items and cargo are numbered separately,** so item 5 and cargo 5 are different things. Always keep the type with the number.
 - **Starting a craft uses up all its ingredients straight away.** What it makes only appears once it's collected, so uncollected crafts count as on their way.
-- **Only one tab talks to the relay,** and shares what it hears with the others. `src/app/tabs.ts` decides which.
+- **Only one tab refreshes and holds the live connection,** and shares what it hears with the others. `src/app/tabs.ts` decides which. Searches and your location are asked for by the tab you're using.
 
 ## Screens
 
