@@ -2,7 +2,8 @@
   import type { GoalNow, Item } from '../src/shared/model.ts';
   import { MOST_WANTED } from '../src/planner/goals.ts';
   import { addGoal, findItems } from './api.ts';
-  import ItemSearch from './ItemSearch.svelte';
+  import { about, keyOf } from './items.ts';
+  import NameSearch from './NameSearch.svelte';
 
   let { big = false, changed }: { big?: boolean; changed: (goals: GoalNow[]) => void } = $props();
   let typed = $state('');
@@ -10,7 +11,7 @@
   let chosen = $state<Item | null>(null);
   let quantity = $state<number | null>(1);
   let message = $state('');
-  let box: ItemSearch | null, amount: HTMLInputElement;
+  let box: { clear(): void; focus(): void } | null, amount: HTMLInputElement;
 
   function picked() {
     amount.focus();
@@ -38,7 +39,7 @@
 </script>
 
 <form class="add" class:big onsubmit={submit} novalidate>
-  <ItemSearch bind:this={box} id={big ? 'want' : undefined} label={big ? '' : 'Add something to make'} find={findItems} {picked} bind:typed bind:found bind:chosen bind:message />
+  <NameSearch {about} {keyOf} bind:this={box} id={big ? 'want' : undefined} label={big ? '' : 'Add something to make'} find={findItems} {picked} bind:typed bind:found bind:chosen bind:message />
   <input type="number" bind:this={amount} bind:value={quantity} min="1" max={MOST_WANTED} aria-label="How many">
   <button class="go">Add</button>
   <p role="status">{message}</p>

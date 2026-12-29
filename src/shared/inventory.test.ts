@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Place } from './model.ts';
-import { ago, findItems, nextOrder, placeLabel, readPrefs, regionsOf, setRegion, sorted, tracked, type Order, timeLeft } from './inventory.ts';
+import { ago, byRegion, findItems, nextOrder, placeLabel, readPrefs, regionsOf, setRegion, sorted, tracked, type Order, timeLeft } from './inventory.ts';
 
 const stack = (name: string, quantity: number, id = 1, type: 'Item' | 'Cargo' = 'Item') => ({ type, id, name, quantity });
 const place = (id: string, group: Place['group'], items = [stack('Rough Wood Log', 5)], region = 4): Place => ({ id, group, name: id, region, items });
@@ -64,6 +64,13 @@ test('regions and claims decide what shows', () => {
   assert.deepEqual([setRegion([4], 9, true), setRegion([4, 9], 4, false), setRegion([4], 4, false)], [[4, 9], [9], [4]]);
   assert.equal(placeLabel(places[3], places), 'Ores, Maple Hollow');
   assert.deepEqual(readPrefs({ claims: [hollow, hollow, { id: 'x', name: 'y' }, null], skip: ['5', 'no'], regions: [9, '4', 9] }), { ...readPrefs({}), claims: [hollow], skip: ['5'], regions: [9] });
+});
+
+test('claims are split by region, and nothing is hidden when the region is not known', () => {
+  const [a, b, c] = [{ id: '1', name: 'Mapleton', region: 4 }, { id: '2', name: 'Maple Hollow', region: 9 }, { id: '3', name: 'Mapledale', region: null }];
+  assert.deepEqual(byRegion([a, b, c], [4]), { near: [a, c], far: [b] });
+  assert.deepEqual(byRegion([a, b, c], [4, 9]), { near: [a, b, c], far: [] });
+  assert.deepEqual(byRegion([a, b, c], []), { near: [a, b, c], far: [] });
 });
 
 test('time left is rounded up, so nothing is ready later than it says', () => {

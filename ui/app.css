@@ -116,6 +116,8 @@ section { padding: 28px 28px 48px; width: calc(100% - 52px); max-width: 1100px; 
 .hits [role=option] span + span { flex: none; }
 .hits [aria-selected=true], .hits [role=option]:hover { background: var(--yellow); color: var(--on); }
 .hits p { padding: 9px 14px; }
+.hits .more { border-top: 1px solid #6a4be0; font-weight: 700; }
+#claims .combo { max-width: 26rem; }
 #first { max-width: 40rem; margin-top: 28px; }
 #first label { font-size: 1.5rem; font-weight: 700; }
 .big input, .big .go { min-height: 56px; font-size: 1.2rem; }
@@ -165,7 +167,6 @@ label.set { cursor: pointer; min-height: 44px; }
 .panel .combo { margin-top: 12px; }
 .panel .combo input { width: 100%; }
 .panel .ghost { color: #a598dc; }
-.panel form { margin-top: 12px; }
 .panel [role=status] p { margin-top: 12px; }
 
 #dev { position: absolute; top: 20px; left: 24px; margin: 0; color: #fff; }

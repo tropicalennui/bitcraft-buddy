@@ -107,6 +107,9 @@ export const toClaims = (x: unknown): Claim[] => list(x, 'claim list').map((raw)
   return { id: entityId(c.entity_id), name: text(c.name, 'claim name'), region: Number.isInteger(c.region) ? (c.region as number) : null };
 });
 
+/** Leaves out the game's own places, such as caves. They have no storage, so there's nothing to follow. */
+export const toPlayerClaims = (x: unknown): Claim[] => toClaims(list(x, 'claim list').filter((c) => (c as { neutral?: unknown } | null)?.neutral !== true));
+
 export function toClaimPlaces(x: unknown, nameOf: NameOf): Place[] {
   const body = obj(x, 'claim storage');
   const [claim] = toClaims([body.claim]);

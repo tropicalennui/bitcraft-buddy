@@ -1,33 +1,40 @@
 <script lang="ts">
   import type { Claim } from '../src/shared/model.ts';
-  import { MOST_CLAIMS, setRegion, type Prefs } from '../src/shared/inventory.ts';
-  import { findClaims } from './api.ts';
+  import { byRegion, MOST_CLAIMS, setRegion, type Prefs } from '../src/shared/inventory.ts';
+  import { findClaims, MOST_SHOWN } from './api.ts';
+  import Icon from './Icon.svelte';
+  import NameSearch from './NameSearch.svelte';
 
-  let { gone, prefs = $bindable() }: { gone: string[]; prefs: Prefs } = $props();
+  /** `home` is the region you're in, or null when it isn't known. */
+  let { gone, home, prefs = $bindable() }: { gone: string[]; home: number | null; prefs: Prefs } = $props();
   let typed = $state('');
-  let hits = $state<Claim[]>([]);
+  let found = $state<Claim[]>([]);
   let message = $state('');
-  let box: HTMLInputElement;
-  let search = 0;
+  let everywhere = $state(false);
+  let far = $state.raw<Claim[]>([]);
+  let box: { clear(): void; focus(): void };
 
-  async function look(e: SubmitEvent) {
-    e.preventDefault();
-    const name = typed.trim(), mine = ++search;
-    hits = [];
-    message = name.length < 2 ? 'Type at least two letters.' : '';
-    if (message) return;
-    try {
-      const found = await findClaims(name);
-      if (mine !== search) return;
-      hits = found;
-      message = found.length ? '' : 'No claim with that name.';
-    } catch {
-      if (mine === search) message = "Can't search right now. Try again in a moment.";
-    }
+  // The relay always sends every region, so looking in the others doesn't ask it again.
+  const others = $derived(far.filter((c) => c.name.toLowerCase().includes(typed.trim().toLowerCase())));
+  const more = $derived(others.length && !everywhere ? { label: `Show other regions (${others.length})`, show } : null);
+
+  async function find(name: string) {
+    const all = byRegion(await findClaims(name), prefs.regions.length ? prefs.regions : home === null ? [] : [home]);
+    if (name === typed.trim()) far = all.far;
+    return [...all.near.slice(0, MOST_SHOWN), ...(everywhere ? all.far.slice(0, MOST_SHOWN) : [])];
+  }
+  function show() {
+    everywhere = true;
+    found = [...found, ...others.slice(0, MOST_SHOWN)];
+    box.focus();
   }
   const added = (c: Claim) => prefs.claims.some((x) => x.id === c.id);
   function add(c: Claim) {
-    prefs.claims = [...prefs.claims, c];
+    box.clear();
+    box.focus();
+    if (added(c)) return;
+    if (prefs.claims.length >= MOST_CLAIMS) { message = `You can have ${MOST_CLAIMS} claims at most. Remove one first.`; return; }
+    prefs.claims = [...prefs.claims, { ...c }];
     // Adding a claim means you want to see it, so its region is tracked too.
     if (c.region !== null && prefs.regions.length) prefs.regions = setRegion(prefs.regions, c.region, true);
   }
@@ -36,23 +43,17 @@
     box.focus();
   }
   const where = (c: Claim) => (c.region === null ? '' : `Region ${c.region}`);
+  const about = (c: Claim) => [where(c), added(c) ? 'added' : ''].filter(Boolean).join(', ');
 </script>
 
-<div class="panel">
+<div class="panel" id="claims">
   <h2>Claims</h2>
+  <NameSearch bind:this={box} label="Find a claim to add" {find} {about} wait={350} least={2} none={more ? `No matches in your region${prefs.regions.length > 1 ? 's' : ''}` : 'No matches'} {more} picked={add} bind:typed bind:found bind:message />
+  <p role="status">{message}</p>
   {#each prefs.claims as c (c.id)}
-    <div class="set"><span>{c.name} <span class="soft">{gone.includes(c.id) ? 'No longer exists' : where(c)}</span></span><button class="plain" aria-label="Remove {c.name}" onclick={() => remove(c)}>Remove</button></div>
+    <div class="set">
+      <span>{c.name} <span class="soft">{gone.includes(c.id) ? 'No longer exists' : where(c)}</span></span>
+      <span class="acts"><button aria-label="Remove {c.name}" title="Remove this claim" onclick={() => remove(c)}><Icon name="shut" /></button></span>
+    </div>
   {/each}
-  <form class="tools" onsubmit={look}>
-    <input type="search" bind:this={box} bind:value={typed} maxlength="60" placeholder="Find a claim to add" aria-label="Find a claim to add">
-    <button class="plain">Search</button>
-  </form>
-  <div role="status">
-    {#each hits as c (c.id)}
-      <div class="set"><span>{c.name} <span class="soft">{where(c)}</span></span>
-        {#if added(c)}<span>Added</span>{:else}<button class="plain" aria-label="Add {c.name}" disabled={prefs.claims.length >= MOST_CLAIMS} onclick={() => add(c)}>Add</button>{/if}
-      </div>
-    {/each}
-    {#if message}<p>{message}</p>{/if}
-  </div>
 </div>

@@ -19,6 +19,45 @@ const relay = (claimStatus: number, health: unknown = { ready: true, regions: [{
   }) as typeof fetch,
 });
 
+test('only players whose names start with what you typed are found, closest first', async () => {
+  // The relay sends every name with the text anywhere in it, in no order.
+  const names = ['Old Mossy', 'Mosswick', 'Mossbramble', 'mossfoot', 'Peatmoss', 'MOSS'];
+  const sent = names.map((username, i) => ({ entity_id: `900719925474099400${i}`, username, region: 4 }));
+  const { findPlayers } = createRelay({ names: async () => () => 'Stick', get: (async () => new Response(JSON.stringify(sent))) as typeof fetch });
+  assert.deepEqual((await findPlayers('Moss')).map((p) => p.name), ['MOSS', 'mossfoot', 'Mosswick', 'Mossbramble']);
+  assert.deepEqual(await findPlayers('wick'), []);
+});
+
+test('claims that start with what you typed come first, then the ones that only contain it', async () => {
+  // The game's own places can't be followed, so they're left out.
+  const names = ['The Old Maple', 'Mapleton', 'Greenmaple', 'Maple Cave', 'Maple Hollow', 'maple'];
+  const sent = names.map((name, i) => ({ entity_id: `900719925474099500${i}`, name, region: 4, neutral: name === 'Maple Cave' }));
+  const { findClaims } = createRelay({ names: async () => () => 'Stick', get: (async () => new Response(JSON.stringify(sent))) as typeof fetch });
+  assert.deepEqual((await findClaims('Maple')).map((c) => c.name), ['maple', 'Mapleton', 'Maple Hollow', 'Greenmaple', 'The Old Maple']);
+});
+
+test('typing more of a name reuses the answer for a minute, and anything else asks again', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const asked: (string | null)[] = [], names = ['Mosswick', 'Mossfoot', 'Old Mossy', 'Quillwort'];
+  const { findPlayers } = createRelay({ names: async () => () => 'Stick', get: (async (url: string) => {
+    const name = new URL(url).searchParams.get('name');
+    asked.push(name);
+    if (name === 'zz') return new Response('', { status: 500 });
+    return new Response(JSON.stringify(names.filter((n) => n.toLowerCase().includes(name!.toLowerCase())).map((username, i) => ({ entity_id: `${i + 1}`, username, region: 4 }))));
+  }) as typeof fetch });
+  const find = async (name: string) => { t.mock.timers.tick(1000); return (await findPlayers(name)).map((p) => p.name).join(); };
+  assert.deepEqual([await find('mo'), await find('MOSSW'), await find('mossf'), await find('mo')], ['Mossfoot,Mosswick', 'Mosswick', 'Mossfoot', 'Mossfoot,Mosswick']);
+  assert.deepEqual(asked, ['mo']);
+  // A failed search is forgotten.
+  await assert.rejects(findPlayers('zz'));
+  assert.equal(await find('mossw'), 'Mosswick');
+  assert.equal(await find('quill'), 'Quillwort');
+  assert.deepEqual(asked, ['mo', 'zz', 'quill']);
+  t.mock.timers.tick(60_000);
+  await find('quillw');
+  assert.deepEqual(asked, ['mo', 'zz', 'quill', 'quillw']);
+});
+
 test('a deleted claim is only listed, but a failed one fails the whole refresh', async () => {
   const [snapshot] = await Promise.all([relay(404).load(me, [claim]), assert.rejects(relay(500).load(me, [claim]))]);
   assert.deepEqual([snapshot.gone, snapshot.places.map((p) => p.name)], [['77'], ['Pockets']]);
