@@ -1,6 +1,6 @@
 # Bitcraft Buddy
 
-Read `CONTRIBUTING.md` first. It has the rules, how the code fits together, and what is easy to get wrong. `SETUP.md` covers running it. Check which operating system you're on, and read only its guide: `docs/Windows.md` or `docs/Ubuntu.md`. Before changing a screen, read `docs/Style.md`. This file only adds what matters to AI tools and maintainers.
+Read `CONTRIBUTING.md` first. It has the rules, and what is easy to get wrong. Before changing code, read `docs/Architecture.md`, which covers how it fits together and how it plans. `SETUP.md` covers running it. Check which operating system you're on, and read only its guide: `docs/Windows.md` or `docs/Ubuntu.md`. Before changing a screen, read `docs/Style.md`. This file only adds what matters to AI tools and maintainers.
 
 Write everything for a public reader, including commit messages and pull requests. The maintainer's planning notes are kept elsewhere.
 
@@ -15,6 +15,7 @@ Write everything for a public reader, including commit messages and pull request
 
 ## Details
 
+- When a change affects how the app works, update `docs/Architecture.md` in the same pull request. That includes the timings and limits it lists.
 - Plain `JSON.parse` corrupts the 64-bit IDs in WebSocket messages. Use `parseRow` in `src/source/live.ts`.
 - `src/planner/` stays pure: no network, storage or clock access.
 - Never ask the relay on a timer from a component, except for the location while the profile is open.

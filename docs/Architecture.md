@@ -1,0 +1,289 @@
+# How Bitcraft Buddy is built
+
+What each part does, where its data comes from, and how it works out what to do next. For how to make a change, see [Contributing](../CONTRIBUTING.md).
+
+If you change how something here works, update this guide in the same pull request.
+
+## The big picture
+
+### While you play
+
+```mermaid
+flowchart LR
+    game[BitCraft servers] --> relay[Community relay<br/>read-only]
+    data[BitCraft_GameData<br/>on GitHub]
+    subgraph browser[Your browser]
+        source[Live data] --> planner[Planner]
+        recipes[Recipes and items] --> planner
+        saved[(Saved here<br/>To Do list, settings,<br/>last inventories)] <--> planner
+        planner --> screens[Screens]
+    end
+    relay --> source
+    data --> recipes
+```
+
+Everything happens in the browser. There's no server of ours, only a web host that hands out the page. The page can only connect to the relay and the game data site, which is set at the top of `ui/index.html`.
+
+### While you change it
+
+```mermaid
+flowchart LR
+    subgraph computer[Your computer]
+        you[You, or your AI tool] -->|edit| code[Your copy of the code]
+        browser[Your browser<br/>localhost:8420]
+        subgraph container[Development container]
+            tools[Build tools, tests<br/>and the page]
+        end
+        code <-->|shared| tools
+        filter{{Network filter}}
+        tools <--> filter
+        filter --> browser
+    end
+    filter <--> sites[Allowed sites only]
+    code -->|push| fork[Your fork on GitHub] -->|pull request| repo[This repo]
+```
+
+The development tools run in a container, because they include packages written by other people. This keeps them away from the rest of your computer as much as possible. They can only see your copy of the project, and can only reach the few sites listed in `scripts/dev.sh`.
+
+`src/server/` hands out the page from inside the container, and marks it **Dev Environment**. You commit and push from outside the container.
+
+## Parts of the code
+
+```
+relay ──► source ──► app ──► ui
+                      │
+        gamedata ──► planner
+                      │
+                    store (this browser)
+```
+
+| Folder | What it does |
+| --- | --- |
+| `src/source/` | Asks the relay for live data, and turns it into our own shapes |
+| `src/gamedata/` | Downloads the game's recipes and items, and keeps the parts we need |
+| `src/planner/` | Works out the steps. Only calculates: no network, storage or clock |
+| `src/store/` | Saves the To Do list and settings in the browser, and reads backup files |
+| `src/app/` | Joins it all together: refreshing, and sharing between tabs |
+| `src/shared/` | The shapes everything uses, in `model.ts`, and helpers for inventories |
+| `src/server/` | Hands out the page while developing. The app never depends on it |
+| `ui/` | The screens. They reach everything else through `ui/api.ts` |
+
+The relay sits behind `GameSource` in `src/source/relay.ts`, so another source could replace it without changing the planner or the screens.
+
+### Words the code uses
+
+| Word | Means |
+| --- | --- |
+| **Goal** | One row on To Do: an item, and how many you want in total. The screens never say "goal" |
+| **Snapshot** | Everything you own and have under way, all fetched together |
+| **Place** | Somewhere you keep things, such as your pockets or a chest |
+| **Pile** | What the planner sees of a place: its name, its contents, and whether it's on you |
+| **Craft** | Something you've started at a station and haven't collected |
+| **Passive craft** | One that runs by itself, such as in a Kiln |
+| **Book** | All the recipes, and where things can be gathered |
+| **Step** | One row on Grind: gather, collect, make or wait |
+
+### Tools
+
+| Tool | Used for |
+| --- | --- |
+| [Podman](https://podman.io) | The development container |
+| [Node](https://nodejs.org) | Running the tests and build tools, and handing out the page while developing |
+| [Svelte](https://svelte.dev/docs/svelte/overview) | The screens |
+| [Vite](https://vite.dev) | Turning the code into files a browser can use |
+| [TypeScript](https://www.typescriptlang.org) and svelte-check | Finding mistakes before the code runs |
+
+The versions are in `package.json` and `.devcontainer/Containerfile`. Only Svelte, and the few packages it uses itself, end up in the app.
+
+## Live data
+
+It comes from the relay at `relay.bitcraftsync.app`, in two ways, and only while the app is open:
+
+- **The refresh** asks for everything you own, once a minute.
+- **The live connection** stays open, and the relay says when something changes. It only covers the few things we ask about.
+
+| What you see | Where it comes from | How soon it changes |
+| --- | --- | --- |
+| Pockets, bank, deployables, wallet and toolbelt | Refresh: `/player/:id/inventory` | Up to a minute |
+| House storage | Refresh: `/player/:id/housing` | Up to a minute |
+| Claim storage | Refresh: `/claim/:id/inventory`, for each claim you follow | Up to a minute |
+| Crafts you have in stations, and how far along they are | Refresh: `/player/:id/crafts` | Up to a minute |
+| Skill levels | `/player/:id/skills`, during a refresh | Every 5 minutes |
+| When a passive craft started, and whether it's queued, going or done | Live connection: `passive_craft_state` | Within seconds |
+| Equipment, presets and Professions items | Live connection: `equipment_state` and `equipment_preset_state` | Within seconds |
+| Recipes you've learned | Live connection: `knowledge_secondary_state` | Within seconds |
+| The countdown while you wait | Worked out from the start time and the recipe | Every second |
+| Location | `/bitme/session/:id`, only while your profile is open | Every 15 seconds |
+| Players and claims you search for | `/player?name=` and `/claim?name=` | When you pause typing |
+
+### The refresh
+
+Inventories, house, crafts and claims are fetched as one set, and nothing changes on screen until all of it has arrived. Otherwise, something you move from your bank to your pockets could be counted twice, or not at all.
+
+When the live connection reports a change to your passive crafts, the next refresh is brought forward. Other changes on it show up without one.
+
+For example, making bricks in the Kiln:
+
+1. **You start it.** The live connection says so, and the app refreshes early. The clay is gone and the craft is listed, so Grind says **Wait**.
+2. **It counts down.** This doesn't ask the relay for anything.
+3. **It finishes.** The live connection says so, and Grind says **Collect**.
+4. **You collect it.** The craft is gone, so the app refreshes early. The bricks can take a moment to arrive, so until they do, Grind keeps the craft for up to 30 seconds. `src/app/late.ts` does this.
+
+### The live connection
+
+There's one, to the player's region. Each region has its own port. `src/source/live.ts` looks after it.
+
+Changes arrive without column names, so the app doesn't read them. It asks for everything again on the same connection, which gives complete rows.
+
+### Several tabs
+
+- **One tab leads.** It does the refresh and holds the live connection, and tells the others what it hears. More tabs never mean more refreshes.
+- **The one you're looking at takes over** after 2 seconds, because browsers slow down hidden tabs.
+- **Searches and location are separate.** The tab you're using asks for those itself.
+
+The tabs agree on a leader with a browser lock, in `src/app/tabs.ts`.
+
+### Being kind to the relay
+
+The relay is a free community service, and its [guide for tools](https://relay.bitcraftsync.app/llms.txt) says what it expects. Talk to us in an issue before changing any of these:
+
+| Limit | Now | Where |
+| --- | --- | --- |
+| Time between refreshes | 1 minute | `EVERY_MS` in `src/app/poller.ts` |
+| Shortest time between early refreshes | 5 seconds | `SOONEST_MS` in `src/app/poller.ts` |
+| Wait after a failed refresh | 30 seconds, doubling up to 5 minutes | `RETRY_MS` and `SLOWEST_MS` in `src/app/poller.ts` |
+| Wait after losing the live connection | The same | `RETRY_MS` and `SLOWEST_MS` in `src/source/live.ts` |
+| Checking the live connection still works | Every 5 minutes | `CHECK_MS` in `src/source/live.ts` |
+| Space between one tab's requests | A quarter of a second | `GAP_MS` in `src/source/relay.ts` |
+| Time between asking for skill levels | 5 minutes | `SKILLS_MS` in `src/source/relay.ts` |
+| Reusing a search's answer when you type more | 1 minute | `KEEP_MS` in `src/source/relay.ts` |
+| Time between asking for your location | 15 seconds | `ui/every.ts` |
+| Claims you can follow | 10 | `MOST_CLAIMS` in `src/shared/inventory.ts` |
+
+There's no refresh button.
+
+### When things go wrong
+
+| Problem | What the app does |
+| --- | --- |
+| Part of a refresh fails, or the answer isn't what we expect | Keeps the last complete set, says how old it is, and tries again later |
+| Only the skill levels fail | Keeps the last ones it had. If there aren't any, Grind can't say which skills are too low |
+| A claim was deleted | Leaves it out and carries on. A region that's still loading can make claims look deleted, so it checks with `/cache-health` first |
+| The live connection drops | Reconnects later. The refresh carries on |
+| You reload the page | Reconnects, but waits until the next refresh was due |
+| Recipes don't download | Grind says so, and it tries again after the next refresh |
+| The browser runs out of room | Keeps the last complete set, and says the data isn't live |
+| The browser is too old, or won't save anything | Says so instead of starting |
+
+Missing data is never shown as "you have none".
+
+## Recipes and items
+
+They come from the community [BitCraft_GameData](https://github.com/BitCraftToolBox/BitCraft_GameData) project. Each browser downloads them on the first visit, keeps only the parts we need, and doesn't ask again until we change something. They're never copied into this repo.
+
+| Kept as | Made from | In |
+| --- | --- | --- |
+| Items: names, tiers and rarities | `item_desc`, `cargo_desc` | `src/gamedata/items.ts` |
+| Recipes, and where things are gathered | Those two, and `crafting_recipe_desc`, `extraction_recipe_desc`, `item_list_desc`, `skill_desc`, `building_type_desc`, `secondary_knowledge_desc` | `src/gamedata/recipes.ts` |
+
+Some things in there are easy to trip over:
+
+- **Random results** are in `item_list_desc`. We use the average, and mark the step as an estimate.
+- **Better rarities:** a craft that might give a better one counts it as the plain one too.
+- **Repairs** use up the item they make, so they're left out.
+- **The developers' own recipes** need something players can't learn. They're only used when there's no other way, and never offered as a choice.
+- **Planting isn't a recipe,** so farmed plants only have the developers' own.
+
+### After a game update
+
+The data is fixed to one version, so a game update changes nothing until we move to a newer one:
+
+1. Change `COMMIT` in `src/gamedata/download.ts` to a newer commit from that project. Every browser then downloads the new version.
+2. Run the tests, then open the app. If the shape of the items has changed, it refuses the download instead of guessing. Recipes aren't checked as closely, so look at a few on Grind.
+3. If you also changed what we keep, raise the number in `recipes-6` in `src/gamedata/recipes.ts`. The items don't have a number yet, so add one to their name in `items.ts`.
+
+## How it plans
+
+The planner takes your To Do list, what you own, what's under way and the recipes, and gives back the steps. It's in `src/planner/plan.ts`, and `src/app/grind.ts` prepares what goes in and adds the names afterwards.
+
+1. **Take the goals in order.** The top one gets first pick of what you own.
+2. **Use what's there.** What's on you comes first, then the biggest pile, so there are fewer places to visit. Each thing is only promised once, so two crafts can't count on the same 50 planks. What finished goals made stays aside until they're removed.
+3. **Use what's on its way.** Ready to collect first, then what finishes soonest, then what you still have to work on.
+4. **Use what's left over** from crafts already in the plan.
+5. **Make or gather the rest,** in whole crafts, and do the same for each ingredient.
+6. **Join steps** that are the same for several goals, and sort them into stages.
+
+Places you've told it not to count, in Settings, are left out from the start.
+
+### Crafts under way
+
+The game takes all the ingredients when a craft starts, and gives nothing until you collect it. In between, they're in nobody's inventory. So a craft counts as **what it will make**. Without that, clay in the Kiln would look like no clay and no bricks, and you'd be sent for more.
+
+### Choosing a recipe
+
+When there's more than one way to get something, the first of these that fits is used:
+
+1. **The recipe you chose,** on Grind or in Recipe Defaults.
+2. **The one already used** for that item in this plan, so it doesn't switch halfway.
+3. **One you have all the ingredients for.** Things on your To Do list don't count, because you're saving them. With hiding on, it also has to be one you can make, unless there's no other way.
+4. **Gathering,** if there's a place where it's the main thing you get.
+5. **The simplest recipe.**
+
+**Simplest** is a rough score in `src/planner/book.ts`. It works up from what can be gathered: higher tiers, unlikely finds and tokens score worse, and every extra craft adds a little. Recipes you haven't learned score much worse. If we don't know what you've learned, that's every recipe that needs learning.
+
+**Recipes you can't make** are ones that need a higher skill, or something you haven't learned. The step is marked with what's missing, but never left out. When we don't know your skills or what you've learned, nothing is marked.
+
+- **With hiding off,** they can still be used. Too low a skill doesn't count against a recipe at all.
+- **With hiding on,** they're only used when there's no other way, or when you chose one yourself.
+
+**Opening packages** only counts when you have enough of them.
+
+**Going round in circles:** seeds grow into plants, and plants give back seeds. A recipe is never used if it needs something further up the same chain.
+
+### Stages
+
+Everything in a stage can be done before the next one starts.
+
+- **Collect** and **Wait** are always in stage 1, because nothing has to happen before them. So is a craft you've started but still have to work on.
+- **Make** goes in the stage after its last ingredient is ready.
+- **Gather** goes in the stage just before the craft that needs it.
+
+Within a stage, what's under way comes first, then gathering, collecting one place at a time, and making.
+
+## What's saved in the browser
+
+`src/store/store.ts` keeps these in local storage, under names starting with `crafting.`:
+
+| Name | Holds | In a backup? |
+| --- | --- | --- |
+| `crafting.player` | Which player you follow | No |
+| `crafting.goals.` and the player's ID | Their To Do list. Each player has their own | Yes, for the player you follow |
+| `crafting.prefs` | Settings, including claims you follow and recipes you chose | Yes |
+| `crafting.snapshot` | The last complete set, so there's something to show straight away | No |
+| `crafting.next` | When the next refresh is due | No |
+
+Recipes and items are too big for that, so they're in the browser's cache, as `crafting-game-data`. Losing them only means downloading them again.
+
+- **Forget me** clears everything in the table, for every player. Recipes and items stay, because they're the same for everyone.
+- **Importing a backup** replaces that player's To Do list and all the settings. A file with anything wrong in its To Do list is refused.
+
+**When you change what's saved,** people already have the old version in their browser. Anything read back is checked first, and a setting we don't recognise is dropped, so give each new setting a safe starting value. If an older app couldn't read a new backup, raise `VERSION` in `src/store/backup.ts`, and keep reading the old ones.
+
+## How it's tested
+
+`npm test` runs every file ending in `.test.ts` or `.test.mjs`. Each is beside the code it tests.
+
+| To test | Start from |
+| --- | --- |
+| Which steps you get, and in what order | `src/planner/plan.test.ts` |
+| Reading the relay's answers | `src/source/shape.test.ts`, `relay.test.ts` and `live.test.ts` |
+| Reading the game's recipes | `src/gamedata/recipes.test.ts` |
+| Timing of refreshes | `src/app/poller.test.ts` |
+| Several parts together, or several tabs | `src/app/app.test.ts`, which has a pretend browser and relay |
+| Saving, backups and running out of room | `src/store/store.test.ts` |
+
+**The screens don't have tests.** `npm run check` finds some mistakes in them, but you have to look at the rest yourself: a wide and a narrow window, bigger text, and only the keyboard. The [style guide](Style.md) says what to look for.
+
+**Use demo data,** never a real player's. Invent the names, and give players and claims long IDs, like `9007199254740993001`. Those are too big for normal numbers, so the test also catches an ID that gets changed by accident.
+
+No test asks the real relay for anything. They pass in a pretend one instead.
