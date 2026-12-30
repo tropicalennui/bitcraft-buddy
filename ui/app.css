@@ -108,6 +108,29 @@ section { padding: 28px 28px 48px; width: calc(100% - 52px); max-width: 1100px; 
 .detail { display: block; color: #cfc4f5; font-size: .9rem; }
 #alldone { margin-top: 32px; font-size: 1.3rem; font-weight: 700; }
 
+.head { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.head h1 { margin: 0 8px 0 0; }
+.pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; width: max-content; max-width: 100%; padding: 14px 14px 6px; background: var(--bg); border: 2px solid var(--soft); border-radius: 10px; box-shadow: 0 10px 30px #0006; }
+.frow { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr); align-items: center; gap: 8px; margin-bottom: 8px; }
+/* The padding leaves room for the outline around the button you're on. */
+.filters { display: flex; gap: 6px; padding: 5px; overflow: hidden; }
+.filters button { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; background: none; border: 2px solid #7b5cea; border-radius: 8px; white-space: nowrap; }
+.filters button:hover { border-color: var(--soft); }
+.filters button[aria-pressed=true] { background: var(--c, var(--ink)); border-color: var(--c, var(--ink)); color: var(--on); font-weight: 700; }
+.filters svg { width: 1.1em; height: 1.1em; }
+.filters.mini { flex-wrap: wrap; }
+.filters.mini span { display: none; }
+.filters.mini button { width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+.filters.mini svg { width: 1.4em; height: 1.4em; }
+/* Names have no icons to switch to, so they wrap. A long To Do list scrolls. */
+.names { flex-wrap: wrap; max-height: 16rem; overflow: auto; }
+.names button { flex: 0 1 auto; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.picked { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--c, var(--ink)); color: var(--on); font-weight: 700; text-align: left; overflow-wrap: anywhere; }
+.picked svg { width: 1em; height: 1em; }
+.clear { min-height: 36px; background: none; border: 0; text-decoration: underline; }
+/* Only for screen readers. */
+.unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 .add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .add .combo { flex: 1 1 16rem; }
 /* Browsers fade this text themselves, which makes it too faint on white. */

@@ -163,6 +163,7 @@ test('Grind lists the steps, says where things are, and marks skills that are to
     [1, 'gather', 'Plank Package', 1, null, []], [1, 'collect', 'Plank Package', 1, 'Regional Bank', []], [2, 'make', 'Simple Plank', 4, null, ['Carpentry 20']],
   ]);
   assert.deepEqual(steps[2].uses, [{ name: 'Plank Package', quantity: 2 }]);
+  assert.deepEqual(steps[2].shares, [{ goal: 'Item:5', quantity: 4, uses: steps[2].uses }]);
   assert.deepEqual(steps.map((s) => s.station), [null, null, 'Kiln']);
   assert.deepEqual(steps.map((s) => s.trains), ['Forestry', '', 'Carpentry'], 'collecting improves nothing');
 });

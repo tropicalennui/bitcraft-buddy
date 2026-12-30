@@ -250,6 +250,16 @@ Everything in a stage can be done before the next one starts.
 
 Within a stage, what's under way comes first, then gathering, collecting one place at a time, and making.
 
+### Filtering
+
+Grind can be narrowed down by To Do item, action and skill. `src/shared/filter.ts` does it with the steps that are already there, so nothing is planned again and the relay isn't asked.
+
+- **By To Do item,** each step shows only as much as that item needs. The planner keeps this in `shares`, because one step can be for several goals.
+- **Leftovers count for both.** When one goal uses what's left over from another's craft, the steps behind that craft show for both. The second one shows one craft's worth, because leftovers are never more than that. So shares can add up to more than the step.
+- **By skill,** steps that don't improve one are hidden: Collect, Wait, and crafts that run by themselves.
+- **It's never saved.** It stays while you visit other pages, and goes when the page is closed or refreshed.
+- What was picked goes by itself once there's none of it left, so it can't keep hiding steps.
+
 ## What's saved in the browser
 
 `src/store/store.ts` keeps these in local storage, under names starting with `crafting.`:
@@ -276,6 +286,7 @@ Recipes and items are too big for that, so they're in the browser's cache, as `c
 | To test | Start from |
 | --- | --- |
 | Which steps you get, and in what order | `src/planner/plan.test.ts` |
+| Filtering Grind | `src/shared/filter.test.ts` |
 | Reading the relay's answers | `src/source/shape.test.ts`, `relay.test.ts` and `live.test.ts` |
 | Reading the game's recipes | `src/gamedata/recipes.test.ts` |
 | Timing of refreshes | `src/app/poller.test.ts` |

@@ -15,14 +15,22 @@ export interface Coming {
   done: number;
 }
 
+/** How much of a step one goal needs. Together they can come to more than the step, because two goals can need the same craft. */
+export interface Share { goal: Key; quantity: number; uses: [Key, number][] }
+
 /** `skill` and `level` are what it takes. `trains` is the skill that improves by doing it. Both are empty when there's none. */
-interface Base { stage: number; key: Key; quantity: number; skill: string; level: number; trains: string }
+interface Base { stage: number; key: Key; quantity: number; skill: string; level: number; trains: string; shares: Share[] }
 export type Step = Base & (
   | { kind: 'gather' }
   | { kind: 'collect'; from: string; coming: boolean; about: boolean }
   | { kind: 'wait'; from: string; until: number | null; queued: boolean; about: boolean }
   | { kind: 'finish'; from: string; done: number; about: boolean }
   | { kind: 'make'; uses: [Key, number][]; about: boolean; recipe: number });
+
+/** Some of a step, and leftovers with what's behind them. `goals` are the ones that count it already. */
+interface Part { step: Step; quantity: number; uses: [Key, number][] }
+interface Spare { stage: number; left: number; behind: Part[]; goals: Set<Key> }
+type Unshared<T> = T extends unknown ? Omit<T, 'shares'> : never;
 
 const TINY = 1e-9;
 const NO_SKILL = { skill: '', level: 0, trains: '' };
@@ -48,7 +56,31 @@ export function createPlanner(book: Book, able = ANYONE) {
     const pool = piles.map((p) => ({ ...p, has: new Map(p.has) }));
     const order = ['ready', 'wait', 'started'];
     const coming = under.map((c) => ({ ...c, left: c.quantity })).sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || (a.until ?? Infinity) - (b.until ?? Infinity) || 0);
-    const steps: Step[] = [], chosen = new Map<Key, Recipe>(), spare = new Map<Key, { stage: number; left: number }[]>();
+    const steps: Step[] = [], chosen = new Map<Key, Recipe>(), spare = new Map<Key, Spare[]>();
+    /** The goal being planned, and the steps it shares because it uses their leftovers. */
+    let goal: Key = 'Item:0';
+    const lent: Part[] = [];
+    const usesOf = (s: Unshared<Step>) => (s.kind === 'make' ? s.uses : []);
+    const add = (s: Unshared<Step>) => { steps.push({ ...s, shares: [{ goal, quantity: s.quantity, uses: usesOf(s) }] }); };
+    /** Leftovers are never more than one craft's worth, so that's how much of the steps behind them another goal needs. */
+    function oneCraft(parts: Part[], crafts: number): Part[] {
+      const all = new Map<Step, Part>(), part = (n: number) => Math.ceil(n / crafts - TINY);
+      for (const { step, quantity, uses } of parts) {
+        const old = all.get(step), more = { step, quantity: part(quantity), uses: uses.map(([u, n]): [Key, number] => [u, part(n)]) };
+        all.set(step, old ? { step, ...sum(step, old, more) } : more);
+      }
+      return [...all.values()];
+    }
+    function borrow(from: Spare) {
+      lent.push(...from.behind);
+      if (from.goals.has(goal)) return;
+      from.goals.add(goal);
+      for (const { step, quantity, uses } of from.behind) {
+        const old = step.shares.find((o) => o.goal === goal);
+        if (old) Object.assign(old, sum(step, old, { quantity, uses }));
+        else step.shares.push({ goal, quantity, uses });
+      }
+    }
     const keyOf = (g: Goal): Key => `${g.type}:${g.id}`;
     const wanted = new Set(goals.map(keyOf));
     const left = (k: Key) => pool.reduce((sum, p) => sum + (p.has.get(k) ?? 0), 0) + coming.reduce((sum, c) => sum + (c.key === k ? c.left : 0), 0);
@@ -96,9 +128,9 @@ export function createPlanner(book: Book, able = ANYONE) {
         rest -= n;
         got.ready = Math.max(got.ready, 1);
         const step = { stage: 1, key: k, quantity: n, ...NO_SKILL, from: c.place, about: c.about };
-        if (c.state === 'ready') steps.push({ ...step, kind: 'collect', coming: true });
-        else if (c.state === 'wait') steps.push({ ...step, kind: 'wait', until: c.until, queued: c.queued });
-        else steps.push({ ...step, kind: 'finish', done: c.done, trains: c.trains });
+        if (c.state === 'ready') add({ ...step, kind: 'collect', coming: true });
+        else if (c.state === 'wait') add({ ...step, kind: 'wait', until: c.until, queued: c.queued });
+        else add({ ...step, kind: 'finish', done: c.done, trains: c.trains });
       }
       for (const s of spare.get(k) ?? []) {
         const n = Math.min(rest, s.left);
@@ -106,6 +138,7 @@ export function createPlanner(book: Book, able = ANYONE) {
         s.left -= n;
         rest -= n;
         got.ready = Math.max(got.ready, s.stage);
+        borrow(s);
       }
       if (!rest) return got;
       const recipe = choose(k, rest, path);
@@ -115,20 +148,22 @@ export function createPlanner(book: Book, able = ANYONE) {
         return got;
       }
       chosen.set(k, recipe);
+      const first = steps.length, borrowed = lent.length;
       const { average } = recipe.gives[k], crafts = Math.ceil(rest / average - TINY), stage = make(k, crafts, recipe, path);
       const extra = Math.floor(crafts * average + TINY) - rest;
-      if (extra > 0) spare.set(k, [...(spare.get(k) ?? []), { stage, left: extra }]);
+      const mine = steps.slice(first).map((step) => ({ step, quantity: step.quantity, uses: usesOf(step) }));
+      if (extra > 0) spare.set(k, [...(spare.get(k) ?? []), { stage, left: extra, behind: oneCraft([...mine, ...lent.slice(borrowed)], crafts), goals: new Set([goal]) }]);
       got.ready = Math.max(got.ready, stage);
       return got;
     }
 
     /** Nothing has to happen before collecting, so it's all in the first stage. */
     function collect(k: Key, from: [Pile, number][]) {
-      for (const [p, quantity] of from) steps.push({ kind: 'collect', stage: 1, key: k, quantity, ...NO_SKILL, from: p.place, coming: false, about: false });
+      for (const [p, quantity] of from) add({ kind: 'collect', stage: 1, key: k, quantity, ...NO_SKILL, from: p.place, coming: false, about: false });
     }
     function gather(k: Key, stage: number, quantity: number) {
       const { skill, level, trains } = book.sources[k] ?? NO_SKILL;
-      if (quantity) steps.push({ kind: 'gather', stage, key: k, quantity, skill, level, trains });
+      if (quantity) add({ kind: 'gather', stage, key: k, quantity, skill, level, trains });
     }
     function make(k: Key, crafts: number, recipe: Recipe, path: Set<Key>): number {
       const inside = new Set(path).add(k);
@@ -139,7 +174,7 @@ export function createPlanner(book: Book, able = ANYONE) {
         gather(u, stage - 1, got.gather);
       }
       const { average, sure } = recipe.gives[k];
-      steps.push({
+      add({
         kind: 'make', stage, key: k, quantity: Math.floor(crafts * average + TINY), skill: recipe.skill, level: recipe.level, trains: recipe.trains,
         uses: recipe.uses.map(([u, n]) => [u, n * crafts]), about: !sure, recipe: recipe.id,
       });
@@ -150,12 +185,29 @@ export function createPlanner(book: Book, able = ANYONE) {
     for (const g of goals) if (g.finished) take(keyOf(g), g.quantity);
     for (const g of goals) {
       if (g.finished) continue;
-      const { short } = take(keyOf(g), g.quantity);
-      if (short) gather(keyOf(g), 1, need(keyOf(g), short, new Set()).gather);
+      goal = keyOf(g);
+      const { short } = take(goal, g.quantity);
+      if (short) gather(goal, 1, need(goal, short, new Set()).gather);
     }
     return inOrder(merge(steps));
   }
   return { plan, waysOf };
+}
+
+type Amount = Pick<Share, 'quantity' | 'uses'>;
+/** Never more than the whole step. */
+const sum = (step: Step, a: Amount, b: Amount): Amount => ({
+  quantity: Math.min(step.quantity, a.quantity + b.quantity),
+  uses: a.uses.map(([k, n], i) => [k, Math.min(step.kind === 'make' ? step.uses[i][1] : Infinity, n + b.uses[i][1])]),
+});
+
+function join(some: Share[], more: Share[]): Share[] {
+  const all = new Map(some.map((s) => [s.goal, s]));
+  for (const s of more) {
+    const old = all.get(s.goal);
+    all.set(s.goal, old ? { ...old, quantity: old.quantity + s.quantity, uses: old.uses.map(([k, n], i) => [k, n + s.uses[i][1]]) } : s);
+  }
+  return [...all.values()];
 }
 
 /** The same step for several goals becomes one. */
@@ -165,6 +217,7 @@ function merge(steps: Step[]): Step[] {
     const id = [s.stage, s.kind, s.key, 'from' in s ? s.from : '', s.kind === 'make' ? s.recipe : ''].join('|'), old = all.get(id);
     if (!old) { all.set(id, s.kind === 'make' ? { ...s, uses: s.uses.map(([k, n]) => [k, n]) } : { ...s }); continue; }
     old.quantity += s.quantity;
+    old.shares = join(old.shares, s.shares);
     if ('about' in old && 'about' in s) old.about ||= s.about;
     // Several at one station are only all done when the last one is.
     if (old.kind === 'wait' && s.kind === 'wait') {

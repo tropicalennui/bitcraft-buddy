@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { AppState, Location } from '../src/shared/model.ts';
+  import { noFilter, type Filter } from '../src/shared/filter.ts';
   import { ago, regionsOf, type Prefs } from '../src/shared/inventory.ts';
   import { follow, prefs as readPrefs, savePrefs } from './api.ts';
   import FirstOpen from './FirstOpen.svelte';
@@ -21,6 +22,8 @@
   let now = $state(Date.now());
   // Kept here so the profile opens straight away, with the last known answer.
   let place = $state<Location | null>(null);
+  // Kept while you visit other pages, but never saved: next time, it could look like steps are missing.
+  let filter = $state<Filter>(noFilter());
 
   const who = $derived(live?.player?.id ?? null);
   const stale = $derived(live?.failing ?? false);
@@ -55,6 +58,7 @@
     void who;
     page = came = 'todo';
     place = null;
+    filter = noFilter();
     const p = readPrefs();
     saved = JSON.stringify(p);
     prefs = p;
@@ -95,7 +99,7 @@
     {:else if page === 'todo'}
       <Todo goals={live.goals} changed={(goals) => { if (live) live.goals = goals; }} />
     {:else if page === 'grind'}
-      <Grind grind={live.grind} snapshot={live.snapshot} empty={!live.goals.length} {now} toTodo={() => go('todo')} bind:prefs />
+      <Grind grind={live.grind} snapshot={live.snapshot} goals={live.goals} {now} toTodo={() => go('todo')} bind:prefs bind:filter />
     {:else if page !== 'inventory'}
       <section><h1>Tasks</h1><p>Coming later.</p></section>
     {:else if live.snapshot}

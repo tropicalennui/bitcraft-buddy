@@ -1,14 +1,24 @@
 <script lang="ts">
-  import type { AppState, Snapshot, StepNow } from '../src/shared/model.ts';
+  import type { AppState, GoalNow, Snapshot, StepNow } from '../src/shared/model.ts';
   import { timeLeft, type Prefs } from '../src/shared/inventory.ts';
+  import { isFiltered, narrow, tidy, type Filter } from '../src/shared/filter.ts';
+  import FilterBox from './Filter.svelte';
   import Icon from './Icon.svelte';
   import Needs from './Needs.svelte';
-  import { amount, rarity, tier } from './items.ts';
+  import { amount, keyOf, rarity, tier } from './items.ts';
   import Ways from './Ways.svelte';
 
-  let { grind, snapshot, empty, now, toTodo, prefs = $bindable() }: { grind: AppState['grind']; snapshot: Snapshot | null; empty: boolean; now: number; toTodo: () => void; prefs: Prefs } = $props();
+  let { grind, snapshot, goals, now, toTodo, prefs = $bindable(), filter = $bindable() }: { grind: AppState['grind']; snapshot: Snapshot | null; goals: GoalNow[]; now: number; toTodo: () => void; prefs: Prefs; filter: Filter } = $props();
   const WORDS = { gather: 'Gather', collect: 'Collect', make: 'Make', wait: 'Wait' };
-  const steps = $derived(typeof grind === 'string' ? [] : grind);
+  const all = $derived(typeof grind === 'string' ? [] : grind);
+  const steps = $derived(narrow(all, filter));
+  const finished = $derived(!all.length || goals.some((g) => g.finished && keyOf(g) === filter.goal));
+  // What was picked can run out, such as when the last wait ends. Not while loading, because nothing is there yet.
+  $effect(() => {
+    if (typeof grind === 'string') return;
+    const kept = tidy(filter, grind, goals);
+    if (JSON.stringify(kept) !== JSON.stringify(filter)) filter = kept;
+  });
   const stages = $derived([...new Set(steps.map((s) => s.stage))]);
   const idOf = (s: StepNow) => [s.stage, s.kind, s.item.type, s.item.id, s.from, s.recipe].join('|');
   let choosing = $state('');
@@ -32,16 +42,22 @@
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') choosing = ''; }} />
 
 <section id="grind" bind:this={page}>
-  <h1>Grind</h1>
-  {#if empty}
+  <div class="head">
+    <h1>Grind</h1>
+    {#if all.length}<FilterBox steps={all} {goals} words={WORDS} bind:filter />{/if}
+  </div>
+  <p class="unseen" role="status">{isFiltered(filter) && all.length ? `Showing ${steps.length} of ${all.length} steps` : ''}</p>
+  {#if !goals.length}
     <p>Your To Do list is empty.</p>
     <button class="btn" onclick={toTodo}>Go to To Do</button>
   {:else if grind === 'loading'}
     <p>Loading</p>
   {:else if grind === 'failed'}
     <p>The recipes couldn't be downloaded. Trying again soon.</p>
-  {:else if !steps.length}
+  {:else if !steps.length && finished}
     <p id="alldone"><span class="done"><Icon name="tick" /></span>No grind left</p>
+  {:else if !steps.length}
+    <p>No matches.</p>
   {/if}
   {#each stages as stage (stage)}
     <h2 class="stage">Stage {stage}</h2>

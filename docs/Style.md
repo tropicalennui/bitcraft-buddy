@@ -66,7 +66,9 @@ One simple outline style, all drawn for this app. Never use the game's own. Each
 | Eye | Everything is shown. With a line through it, some things are hidden |
 | Clock | Waiting, or how fresh the data is |
 
-Filters that would wrap onto a second line switch to icons only.
+Each skill has its own icon too. A star stands in for one that's new to the game.
+
+Filters that would wrap onto a second line switch to icons only. Names have no icon, so they wrap.
 
 ## Colours
 

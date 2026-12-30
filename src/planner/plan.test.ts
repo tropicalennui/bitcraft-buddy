@@ -154,3 +154,33 @@ test("chosen recipes that go round in a circle stop, and two recipes for one ite
   const lines = steps.map((s) => [s.stage, s.kind, s.key, 'from' in s ? s.from : '', s.kind === 'make' ? s.recipe : ''].join());
   assert.equal(new Set(lines).size, lines.length);
 });
+
+const sharesOf = (goals: Goal[], piles: Pile[] = [], book = bookOf(usual)) => createPlanner(book).plan(goals, piles).map((s) => [say(s), Object.fromEntries(s.shares.map((o) => [o.goal.slice(5), o.quantity]))]);
+
+test('each step says how much of it each goal needs', () => {
+  assert.deepEqual(sharesOf([goal(3, 4), goal(2, 6)], [pile('Bank', [[2, 13]])]),
+    [['1 gather 1 x1', { 2: 1 }], ['1 collect 2 x12 from Bank', { 3: 12 }], ['2 make 3 x4', { 3: 4 }], ['2 make 2 x6', { 2: 6 }]]);
+  const make = createPlanner(bookOf(usual)).plan([goal(10, 1), goal(4, 1)], [pile('you', [[2, 90]])]).find((s) => s.kind === 'make' && s.key === k(3))!;
+  assert.deepEqual([make.quantity, make.shares], [5, [{ goal: k(10), quantity: 4, uses: [[k(2), 12]] }, { goal: k(4), quantity: 1, uses: [[k(2), 3]] }]]);
+});
+
+test("leftovers only need one craft's worth of the steps behind them", () => {
+  assert.deepEqual(sharesOf([goal(2, 200), goal(3, 1)]), [['1 gather 1 x34', { 2: 34, 3: 1 }], ['2 make 2 x204', { 2: 204, 3: 6 }], ['3 make 3 x1', { 3: 1 }]]);
+  // One log is left over, and two more have to be made.
+  assert.deepEqual(sharesOf([goal(2, 5), goal(3, 1)]), [['1 gather 1 x2', { 2: 1, 3: 2 }], ['2 make 2 x12', { 2: 6, 3: 12 }], ['3 make 3 x1', { 3: 1 }]]);
+});
+
+test("what's under way is shared out too", () => {
+  for (const state of ['ready', 'wait', 'started'] as const) {
+    const [step] = createPlanner(bookOf(usual)).plan([goal(3, 1), goal(4, 1)], [], [coming(state, 3, 5)]);
+    assert.deepEqual([step.quantity, step.shares.map((s) => [s.goal, s.quantity])], [2, [[k(3), 1], [k(4), 1]]]);
+  }
+});
+
+test("a goal that uses another's leftovers needs the steps behind them too", () => {
+  // The first plank takes half of the six logs, and the second takes the rest.
+  assert.deepEqual(sharesOf([goal(3, 1), goal(4, 1)]), [['1 gather 1 x1', { 3: 1, 4: 1 }], ['2 make 2 x6', { 3: 6, 4: 6 }], ['3 make 3 x2', { 3: 1, 4: 1 }], ['4 make 4 x10', { 4: 10 }]]);
+  // Fibre uses a leftover bucket, made with a plank from leftover logs. It all goes back to the trunk.
+  const deep = sharesOf([goal(3, 1), goal(4, 1), goal(8, 1)], [], bookOf([...usual, recipe(9, [[8, 1]], [[4, 1]])]));
+  assert.deepEqual(deep.map(([line, shares]) => [line, '8' in (shares as object)]), [['1 gather 1 x1', true], ['2 make 2 x6', true], ['3 make 3 x2', true], ['4 make 4 x10', true], ['5 make 8 x1', true]]);
+});
