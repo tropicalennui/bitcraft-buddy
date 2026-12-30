@@ -85,3 +85,21 @@ test('a change brings the next refresh forward, but never too close to the last'
   await pass(1);
   assert.equal(calls, 2);
 });
+
+test('keeps refreshing when showing the result goes wrong', async (t) => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const warn = mock.method(console, 'warn', () => {});
+  t.after(() => { mock.timers.reset(); mock.restoreAll(); });
+  let calls = 0;
+  const p = createPoller((id) => { calls++; return Promise.resolve(set(id)); }, () => { throw new Error('made-up failure'); });
+  const pass = async (ms: number) => { mock.timers.tick(ms); await settle(); };
+  p.follow('1');
+  p.watch();
+  await pass(0);
+  assert.equal(calls, 1);
+  assert.equal(warn.mock.callCount(), 1, 'it says so');
+  await pass(EVERY_MS - 1);
+  assert.equal(calls, 1, 'at the usual pace');
+  await pass(1);
+  assert.equal(calls, 2);
+});

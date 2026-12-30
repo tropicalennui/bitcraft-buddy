@@ -64,7 +64,7 @@ relay ──► source ──► app ──► ui
 | `src/planner/` | Works out the steps. Only calculates: no network, storage or clock |
 | `src/store/` | Saves the To Do list and settings in the browser, and reads backup files |
 | `src/app/` | Joins it all together: refreshing, and sharing between tabs |
-| `src/shared/` | The shapes everything uses, in `model.ts`, and helpers for inventories |
+| `src/shared/` | The shapes everything uses, in `model.ts`, and helpers for inventories and for data that hasn't been checked yet |
 | `src/server/` | Hands out the page while developing. The app never depends on it |
 | `ui/` | The screens. They reach everything else through `ui/api.ts` |
 
@@ -171,6 +171,7 @@ There's no refresh button.
 | Only the skill levels fail | Keeps the last ones it had. If there aren't any, Grind can't say which skills are too low |
 | A claim was deleted | Leaves it out and carries on. A region that's still loading can make claims look deleted, so it checks with `/cache-health` first |
 | The live connection drops | Reconnects later. The refresh carries on |
+| Showing a refresh or your location goes wrong | Leaves a message in the browser's console, and carries on refreshing |
 | You reload the page | Reconnects, but waits until the next refresh was due |
 | Recipes don't download | Grind says so, and it tries again after the next refresh |
 | The browser runs out of room | Keeps the last complete set, and says the data isn't live |

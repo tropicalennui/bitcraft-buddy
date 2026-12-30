@@ -5,14 +5,14 @@ import { toClaimPlaces, toCrafts, toHousePlaces, toLocation, toPersonalPlaces, t
 /** Where live data comes from. A direct game connection could replace the relay later. */
 export interface GameSource {
   /** Players whose names start with this, shortest first, so an exact match is always at the top. */
-  findPlayers(name: string): Promise<Player[]>;
+  findPlayers: (name: string) => Promise<Player[]>;
   /** Players' claims with this in their name. The ones that start with it come first, shortest first. */
-  findClaims(name: string): Promise<Claim[]>;
-  load(playerId: string, claims: Claim[]): Promise<Snapshot>;
+  findClaims: (name: string) => Promise<Claim[]>;
+  load: (playerId: string, claims: Claim[]) => Promise<Snapshot>;
   /** Keeps one live connection open until the returned function is called. */
-  follow(player: Player, changed: (live: Live) => void): () => void;
+  follow: (player: Player, changed: (live: Live) => void) => () => void;
   /** Only call this while the profile is open: each call keeps the relay tracking the player for 15 minutes. */
-  location(player: Player): Promise<Location>;
+  location: (player: Player) => Promise<Location>;
 }
 
 const GAP_MS = 250;
@@ -85,7 +85,7 @@ export function createRelay({ base = 'https://relay.bitcraftsync.app', names, ge
   return {
     findClaims: async (name) => closestFirst(await claimsWith(name), name),
     findPlayers: async (name) => closestFirst((await playersWith(name)).filter(startsWith(name)), name),
-    async load(id, claims) {
+    load: async (id, claims) => {
       const nameOf = await names();
       const gone: string[] = [];
       // All or nothing: if either part fails, the caller keeps its last complete set.
@@ -107,7 +107,7 @@ export function createRelay({ base = 'https://relay.bitcraftsync.app', names, ge
       const skills = await skillsOf(id);
       return { player, places: [...places, ...toHousePlaces(house, nameOf), ...shared], crafts: toCrafts(crafts, nameOf), wallet, toolbelt, gone, at: Date.now(), ...(skills && { skills }) };
     },
-    follow(player, changed) {
+    follow: (player, changed) => {
       if (player.region === null) return () => {};
       let on = true;
       const stop = listen(player.region, liveQueries(player.id), (tables) => {
@@ -121,7 +121,7 @@ export function createRelay({ base = 'https://relay.bitcraftsync.app', names, ge
       });
       return () => { on = false; stop(); };
     },
-    async location(player) {
+    location: async (player) => {
       const [session, home] = await Promise.all([request(`/bitme/session/${player.id}`), homeRegion(player)]);
       const here = toLocation(session);
       return { ...here, regionName: home?.id === here.region ? home.name : null };

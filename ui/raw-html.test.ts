@@ -13,7 +13,7 @@ test("screens never put raw HTML on the page, except the app's own icons", () =>
   assert.ok(files.includes('App.svelte') && files.includes('index.html'), 'the screens were found');
   const read = (file: string) => {
     const text = readFileSync(new URL(file, ui), 'utf8');
-    // Only the fixed pictures in Icon.svelte, and only this once.
+    // Only the fixed pictures from icons.ts, and only this once.
     return file === 'Icon.svelte' ? text.replace('{@html pictures[name]}', '') : text;
   };
   assert.deepEqual(files.flatMap((file) => rawIn(read(file)).map((found) => `${file}: ${found}`)), []);

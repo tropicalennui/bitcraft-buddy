@@ -21,7 +21,7 @@ export function createPoller(load: (id: string) => Promise<Snapshot>, report: (f
 
   function plan() {
     clearTimeout(timer);
-    if (player && watchers > 0 && !busy) timer = setTimeout(refresh, Math.max(0, nextAt - Date.now()));
+    if (player && watchers > 0 && !busy) timer = setTimeout(() => void refresh(), Math.max(0, nextAt - Date.now()));
   }
   async function refresh() {
     const mine = turn, id = player!;
@@ -33,14 +33,18 @@ export function createPoller(load: (id: string) => Promise<Snapshot>, report: (f
     try {
       fresh = await load(id);
     } catch (e) {
-      console.warn(`Refresh failed: ${e instanceof Error ? e.message : e}`);
+      console.warn(`Refresh failed: ${e instanceof Error ? e.message : String(e)}`);
     }
     if (mine !== turn) return; // the player changed while this was on its way
     busy = false;
     failures = fresh ? 0 : failures + 1;
     if (failures) nextAt = Date.now() + Math.min(SLOWEST_MS, RETRY_MS * 2 ** (failures - 1));
     remember(nextAt);
-    report(fresh, id);
+    try {
+      report(fresh, id);
+    } catch (e) {
+      console.warn(`Could not show the refresh: ${e instanceof Error ? e.message : String(e)}`);
+    }
     plan();
   }
   return {

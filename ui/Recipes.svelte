@@ -30,9 +30,9 @@
     setting && !saved.some((s) => idOf(s.item) === idOf(setting!)) ? [{ item: setting, recipe: null, uses: [], needs: [] }, ...saved] : saved);
 
   let none = $state('No matches');
-  async function find(name: string) {
-    const some = await findChoices(name);
-    none = prefs.hide && !some.length && (await findChoices(name, true)).length ? 'No matches. Some are hidden.' : 'No matches';
+  function find(name: string) {
+    const some = findChoices(name);
+    none = prefs.hide && !some.length && findChoices(name, true).length ? 'No matches. Some are hidden.' : 'No matches';
     return some;
   }
   async function picked(item: Item) {
@@ -73,7 +73,7 @@
           {#if recipe !== null}<button aria-label="Forget the choice for {called(item)}" title="Forget this choice" onclick={() => forget(item)}><Icon name="shut" /></button>{/if}
         </span>
       </div>
-      {#if open}<Ways {item} now={recipe} hide={prefs.hide} {snapshot} choose={(id) => choose(item, id)} />{/if}
+      {#if open}<Ways {item} now={recipe} hide={prefs.hide} {snapshot} choose={(id: number) => choose(item, id)} />{/if}
     {/each}
   {/if}
 </div>

@@ -1,6 +1,6 @@
 # How screens look and behave
 
-Follow this when you add or change a screen, so everything feels like one app. The colours are at the top of `ui/app.css`, and the icons are in `ui/Icon.svelte`.
+Follow this when you add or change a screen, so everything feels like one app. The colours are at the top of `ui/app.css`, and the icons are in `ui/icons.ts`.
 
 The app doesn't match all of this yet. If you spot something that doesn't, an issue or a fix is welcome.
 

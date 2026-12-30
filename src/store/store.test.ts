@@ -54,7 +54,7 @@ test("files that aren't a good backup are refused, and say why", () => {
   assert.throws(() => writeBackup(store));
   store.savePlayer(mosswick);
   store.saveGoals(big, [goal(1, 3)]);
-  const good = JSON.parse(writeBackup(store));
+  const good = JSON.parse(writeBackup(store)) as Record<string, unknown>;
   assert.equal(readBackup(JSON.stringify(good)).goals.length, 1);
   const bad = [null, [], 5, { ...good, format: 'x' }, { ...good, version: '1' }, { ...good, goals: { [big]: [] } }, { ...good, goals: undefined },
     { ...good, goals: [{ ...goal(1, 3), quantity: 0 }] }, { ...good, goals: [goal(1, 3), goal(1, 4)] }];

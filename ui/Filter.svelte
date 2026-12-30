@@ -1,7 +1,9 @@
 <script lang="ts">
+  import type { Action } from 'svelte/action';
   import type { GoalNow, StepNow } from '../src/shared/model.ts';
   import { choices, isFiltered, noFilter, type Filter, type Kind } from '../src/shared/filter.ts';
-  import Icon, { skillIcon } from './Icon.svelte';
+  import Icon from './Icon.svelte';
+  import { skillIcon } from './icons.ts';
   import { keyOf, rarity } from './items.ts';
 
   let { steps, goals, words, filter = $bindable() }: { steps: StepNow[]; goals: GoalNow[]; words: Record<Kind, string>; filter: Filter } = $props();
@@ -19,7 +21,7 @@
     button.focus();
   }
   /** Switches a row to icons only when the words don't fit on one line. */
-  function fit(row: HTMLElement, _: unknown) {
+  const fit: Action<HTMLElement, unknown> = (row) => {
     const measure = () => {
       row.classList.remove('mini');
       row.classList.toggle('mini', row.scrollWidth > row.clientWidth);
@@ -27,12 +29,12 @@
     const watch = new ResizeObserver(measure);
     watch.observe(row);
     return { update: measure, destroy: () => watch.disconnect() };
-  }
+  };
 </script>
 
 <svelte:window
-  onclick={(e) => { if (!e.composedPath().includes(box)) open = false; }}
-  onkeydown={(e) => { if (e.key === 'Escape' && open) { open = false; button.focus(); } }} />
+  onclick={(e: MouseEvent) => { if (!e.composedPath().includes(box)) open = false; }}
+  onkeydown={(e: KeyboardEvent) => { if (e.key === 'Escape' && open) { open = false; button.focus(); } }} />
 
 <!-- Closes when the keyboard moves on, so it never covers where you are. -->
 <div class="filter" bind:this={box} onfocusout={(e) => { if (e.relatedTarget instanceof Node && !box.contains(e.relatedTarget)) open = false; }}>

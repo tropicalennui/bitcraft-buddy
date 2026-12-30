@@ -17,8 +17,7 @@ export const findPlayers = async (name: string) => (await source.findPlayers(nam
 export const findClaims = async (name: string) => source.findClaims(name);
 export const findItems = async (name: string) => (await items()).search(name);
 export const loadLocation = app.location;
-export const findChoices = async (name: string, all = false) => app.findChoices(name, all);
-export const { follow, choosePlayer, forget, prefs, savePrefs, addGoal, changeGoal, removeGoal, moveGoal, restore, waysToMake, chosenRecipes } = app;
+export const { follow, choosePlayer, forget, prefs, savePrefs, addGoal, changeGoal, removeGoal, moveGoal, restore, waysToMake, findChoices, chosenRecipes } = app;
 
 export function saveBackup() {
   const link = document.createElement('a'), now = new Date();

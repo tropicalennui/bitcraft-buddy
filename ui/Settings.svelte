@@ -33,7 +33,7 @@
     </div>
   </div>
   {#if snapshot && regionsOf(snapshot.places).length > 1}
-    <div class="panel"><h2>Regions to track</h2><Regions places={snapshot.places} chosen={prefs.regions} change={(r) => { prefs.regions = r; }} /></div>
+    <div class="panel"><h2>Regions to track</h2><Regions places={snapshot.places} chosen={prefs.regions} change={(r: number[]) => { prefs.regions = r; }} /></div>
   {/if}
   <Claims gone={snapshot?.gone ?? []} home={snapshot?.player.region ?? player.region} bind:prefs />
   <Recipes {grind} {snapshot} bind:prefs />

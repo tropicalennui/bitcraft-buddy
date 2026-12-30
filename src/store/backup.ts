@@ -1,5 +1,6 @@
 import { readPrefs, type Prefs } from '../shared/inventory.ts';
 import type { Goal } from '../shared/model.ts';
+import { fields, isWhole } from '../shared/unchecked.ts';
 import { readGoals, type Store } from './store.ts';
 
 const FORMAT = 'crafting-planner-backup';
@@ -22,14 +23,14 @@ export class BadBackup extends Error {}
 /** All or nothing: a file with anything wrong in its goals is refused, rather than quietly losing some. */
 export function readBackup(text: string): Backup {
   const bad = () => new BadBackup("That file isn't a backup from this app, or it's damaged.");
-  let x: Record<string, unknown> | null;
+  let x: Record<string, unknown>;
   try {
-    x = JSON.parse(text);
+    x = fields(JSON.parse(text));
   } catch {
     throw bad();
   }
-  if (typeof x !== 'object' || x?.format !== FORMAT || !Number.isInteger(x.version)) throw bad();
-  if ((x.version as number) > VERSION) throw new BadBackup('That backup is from a newer version of the app.');
+  if (x.format !== FORMAT || !isWhole(x.version)) throw bad();
+  if (x.version > VERSION) throw new BadBackup('That backup is from a newer version of the app.');
   const goals = readGoals(x.goals);
   if (!Array.isArray(x.goals) || goals.length !== x.goals.length) throw bad();
   return { prefs: readPrefs(x.prefs), goals };

@@ -5,7 +5,7 @@
    */
   let { find, about, keyOf = (x) => String(x.id), label = '', id = undefined, wait = 0, least = 1, none = 'No matches', more = null, picked,
     typed = $bindable(''), found = $bindable([]), chosen = $bindable(null), message = $bindable('') }: {
-    find: (name: string) => Promise<T[]>; about: (x: T) => string; keyOf?: (x: T) => string; label?: string; id?: string;
+    find: (name: string) => Promise<T[]> | T[]; about: (x: T) => string; keyOf?: (x: T) => string; label?: string; id?: string;
     wait?: number; least?: number; none?: string; more?: { label: string; show: () => void } | null; picked: (x: T) => void;
     typed?: string; found?: T[]; chosen?: T | null; message?: string;
   } = $props();
@@ -33,7 +33,7 @@
     at = 0;
     if (!found.length) open = false;
     if (name.length < least) return;
-    if (wait) timer = setTimeout(() => ask(name, mine), wait);
+    if (wait) timer = setTimeout(() => void ask(name, mine), wait);
     else void ask(name, mine);
   }
   async function ask(name: string, mine: number) {
@@ -96,7 +96,7 @@
   export const focus = () => box?.focus();
 </script>
 
-<svelte:window onclick={(e) => { if (open && !e.composedPath().includes(combo)) open = false; }} />
+<svelte:window onclick={(e: MouseEvent) => { if (open && !e.composedPath().includes(combo)) open = false; }} />
 
 <div class="combo" bind:this={combo}>
   <input {id} bind:this={box} bind:value={typed} oninput={look} onkeydown={keys} autocomplete="off" spellcheck="false" maxlength="100"

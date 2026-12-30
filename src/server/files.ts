@@ -1,4 +1,4 @@
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 
@@ -11,12 +11,18 @@ const HEADERS = {
   'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin', 'cache-control': 'no-cache',
 };
 
-/** Marks the page as the development copy. A real web host hands it out unmarked. */
-export const createFiles = (files: string) => createServer(async (req, res) => {
-  const { pathname } = new URL(req.url ?? '/', 'http://localhost');
+async function answer(files: string, req: IncomingMessage, res: ServerResponse) {
+  // Null for an address that can't be read, such as "//".
+  const pathname = URL.parse(req.url ?? '/', 'http://localhost')?.pathname ?? '';
   const path = pathname === '/' ? '/index.html' : pathname;
   const body = req.method === 'GET' && /^\/(index\.html|assets\/[\w-]+(\.[\w-]+)*)$/.test(path) ? await readFile(join(files, path)).catch(() => null) : null;
   if (!body) { res.writeHead(404, HEADERS).end(); return; }
   res.writeHead(200, { ...HEADERS, 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' })
     .end(path === '/index.html' ? body.toString().replace('<html ', '<html data-dev ') : body);
+}
+
+/** Marks the page as the development copy. A real web host hands it out unmarked. */
+export const createFiles = (files: string) => createServer((req, res) => {
+  // One bad request must never stop the server.
+  answer(files, req, res).catch(() => { res.destroy(); });
 });

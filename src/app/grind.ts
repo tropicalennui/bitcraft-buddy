@@ -7,9 +7,9 @@ import type { Chosen, Craft, Goal, Item, ItemType, Live, Snapshot, StepNow, Way 
 /** What a started craft will give you. The live connection knows best how far along it is, when there is one. */
 function comingFrom(c: Craft, book: Book, live: Live | null): Coming[] {
   const recipe = book.recipes[c.recipe], now = live?.crafts[c.id];
-  const gives = recipe
+  const gives: Pick<Coming, 'key' | 'quantity' | 'about'>[] = recipe
     ? (Object.entries(recipe.gives) as [Key, { average: number; sure: boolean }][]).map(([key, g]) => ({ key, quantity: Math.floor(g.average * c.count + 1e-9), about: !g.sure }))
-    : c.gives.map((i) => ({ key: `${i.type}:${i.id}` as Key, quantity: i.quantity, about: false }));
+    : c.gives.map((i) => ({ key: `${i.type}:${i.id}`, quantity: i.quantity, about: false }));
   const state = c.finished || now?.state === 'done' ? 'ready' : c.passive ? 'wait' : 'started';
   const until = now?.state === 'going' && recipe?.seconds ? now.at + recipe.seconds * 1000 : null;
   return gives.filter((g) => g.quantity > 0).map((g) => ({ ...g, state, place: `the ${c.place}`, trains: recipe?.trains ?? '', until, queued: now?.state === 'queued', done: c.done }));
@@ -63,7 +63,7 @@ export function createGrind(items: () => Promise<Catalogue>, book: () => Promise
       if (!snapshot) return 'loading';
       const { recipes } = ready, places = counted(snapshot.places, prefs);
       const piles = places.map((p) => ({
-        place: placeLabel(p, places), onYou: p.group === 'you', has: new Map(p.items.map((i) => [`${i.type}:${i.id}` as Key, i.quantity])),
+        place: placeLabel(p, places), onYou: p.group === 'you', has: new Map(p.items.map((i): [Key, number] => [`${i.type}:${i.id}`, i.quantity])),
       }));
       return plannerFor(maker()).plan(goals, piles, snapshot.crafts.flatMap((c) => comingFrom(c, recipes, live)), prefs.recipes);
     },

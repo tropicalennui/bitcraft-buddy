@@ -5,9 +5,13 @@ export function every<T>(load: () => Promise<T>, done: (fresh: T | null) => void
   const run = async () => {
     const fresh = await load().catch(() => null);
     if (!on) return;
-    done(fresh);
-    timer = setTimeout(run, fresh === null ? pause * 4 : pause);
+    try {
+      done(fresh);
+    } catch (e) {
+      console.warn(`Could not show the answer: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    timer = setTimeout(() => void run(), fresh === null ? pause * 4 : pause);
   };
-  run();
+  void run();
   return () => { on = false; clearTimeout(timer); };
 }

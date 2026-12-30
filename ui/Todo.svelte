@@ -45,7 +45,7 @@
   function resize(g: GoalNow, box: HTMLInputElement) {
     const quantity = Math.min(MOST_WANTED, Math.max(1, Math.floor(box.valueAsNumber) || 1));
     box.value = String(quantity);
-    if (quantity !== g.quantity) go(() => changeGoal(g, quantity));
+    if (quantity !== g.quantity) void go(() => changeGoal(g, quantity));
   }
 </script>
 

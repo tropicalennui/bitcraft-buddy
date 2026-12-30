@@ -29,8 +29,8 @@
   const amount = (n: number) => n.toLocaleString('en-AU');
 </script>
 
-<svelte:window onclick={(e) => { if (sorting && e.target instanceof Element && e.target.isConnected && !e.target.closest('.sorts')) sorting = null; }}
-  onkeydown={(e) => { if (e.key === 'Escape') sorting = null; }} />
+<svelte:window onclick={(e: MouseEvent) => { if (sorting && e.target instanceof Element && e.target.isConnected && !e.target.closest('.sorts')) sorting = null; }}
+  onkeydown={(e: KeyboardEvent) => { if (e.key === 'Escape') sorting = null; }} />
 
 <div id="inv">
   <section>
@@ -52,7 +52,7 @@
         <h2 class="stage {g}"><Icon name={g} />{GROUPS[g]}</h2>
         {#each filled.filter((p) => p.group === g) as p (p.id)}
           <div class="place {g}">
-            <div class="ptop"><h3>{label(p)}</h3><Sorter name={label(p)} now={orderOf(p)} open={sorting === p.id} toggle={() => open(p.id)} change={(o) => sortOne(p, o)} /></div>
+            <div class="ptop"><h3>{label(p)}</h3><Sorter name={label(p)} now={orderOf(p)} open={sorting === p.id} toggle={() => open(p.id)} change={(o: Order) => sortOne(p, o)} /></div>
             <Cells items={sorted(p.items, orderOf(p))} />
           </div>
         {/each}

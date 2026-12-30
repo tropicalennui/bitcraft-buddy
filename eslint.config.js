@@ -49,6 +49,15 @@ export default defineConfig([
       '@typescript-eslint/no-floating-promises': ['error', {
         allowForKnownSafeCalls: [{ from: 'package', name: ['describe', 'it', 'suite', 'test'], package: 'node:test' }],
       }],
+      // Copying an object without one of its parts means naming that part, as in "const { old: _, ...rest } = all"
+      '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }],
+    },
+  },
+  {
+    files: ['**/*.test.ts'],
+    rules: {
+      // Pretend parts are marked "async" to act like the real ones, even though they have nothing to wait for
+      '@typescript-eslint/require-await': 'off',
     },
   },
   {
