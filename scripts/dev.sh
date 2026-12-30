@@ -59,15 +59,28 @@ setup() {
   echo 'Ready. Next: scripts/dev.sh start'
 }
 
+# A server that's still running would carry on with its old code. This asks it to stop, and waits until it has.
+stop_server() {
+  podman exec $DEV sh -c '
+    for try in $(seq 50); do
+      found=
+      for p in /proc/[0-9]*; do
+        if [ "$(tr "\0" " " <$p/cmdline)" = "node src/server/main.ts " ]; then found=1; kill ${p#/proc/}; fi
+      done 2>/dev/null
+      [ -n "$found" ] || exit 0
+      sleep 0.1
+    done
+    exit 1' || stop_here "The old server didn't stop. Run this with stop, then start."
+}
+
 start() {
   podman container exists $DEV && podman container exists $FILTER || stop_here 'Run this first: scripts/dev.sh setup'
   podman start $FILTER $DEV >/dev/null
   URL=http://localhost:$(port)
   podman exec $DEV sh -c "npm run build >$LOG 2>&1 || { cat $LOG; exit 1; }" || stop_here "The app couldn't be built."
-  if ! answers; then
-    podman exec -d $DEV sh -c "exec node src/server/main.ts >$LOG 2>&1" >/dev/null
-    for _ in {1..20}; do if answers; then break; fi; sleep 0.5; done
-  fi
+  stop_server
+  podman exec -d $DEV sh -c "exec node src/server/main.ts >$LOG 2>&1" >/dev/null
+  for _ in {1..20}; do if answers; then break; fi; sleep 0.5; done
   if ! answers; then
     podman exec $DEV tail -20 $LOG >&2
     stop_here "It started but isn't answering. Its latest messages are above."
