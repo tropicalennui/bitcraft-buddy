@@ -79,6 +79,7 @@ This is a hobby project, so a reply can take a while.
 - **No game files.** Don't add game data, pictures or sounds.
 - **Ask before adding a package.** Say why it's needed, who makes it, and what its licence is. We'd rather have a little more of our own code than another package.
 - **No new websites** for the app to connect to, without discussing it first.
+- **No raw HTML on the page,** such as `{@html}` or `innerHTML`. Names from the game could carry someone else's code. Only the app's own icons use it, and a test checks.
 - **Never show missing data as "you have none".** If it isn't known, say so or leave it out.
 
 ## How the code fits together
