@@ -40,6 +40,22 @@ Please do! This whole project is developed using AI, and we'd encourage you to u
    ```
 5. **Open a pull request.** Git prints a link for it. Keep it to one thing, because small ones get reviewed sooner.
 
+### If ESLint finds something
+
+`npm run check` includes [ESLint](https://eslint.org), which looks for likely mistakes. Each result ends with the name of its rule, which you can look up.
+
+- **Fix it** if you can.
+- **If the rule is wrong about that line,** ask for an exception in your pull request. It goes just above the line, with the reason after the two dashes:
+
+  ```ts
+  // eslint-disable-next-line no-control-regex -- say why it's needed here
+  ```
+
+  On a screen, outside the script, use `<!-- eslint-disable-next-line rule-name -- reason -->`. In CSS, use `/* eslint-disable-next-line rule-name -- reason */`.
+- **If you see more results than you caused,** the file has old ones too. ESLint shows them all when there's a new one, but only yours needs fixing.
+- **If it says there are suppressions left,** you fixed an old one. Thank you! Run `scripts/dev.sh run npx eslint . --prune-suppressions` to take it off the list.
+- **Don't add anything to `eslint-suppressions.json`.** It's only for problems from before ESLint was added.
+
 For something big, you can open an issue first to see if it fits. You don't have to, but it could save you work.
 
 ## The pull request's title
@@ -77,7 +93,7 @@ This is a hobby project, so a reply can take a while.
 - **Be kind to the relay.** It's a free community service. Don't make the app ask it for things more often, or for more things, without discussing it in an issue first.
 - **No real player data** in code, tests, issues or screenshots. That includes names, IDs and inventories. Make some up.
 - **No game files.** Don't add game data, pictures or sounds.
-- **Ask before adding a package.** Say why it's needed, who makes it, and what its licence is. We'd rather have a little more of our own code than another package.
+- **Ask before adding a package.** Say why it's needed, who makes it, and what its licence is.
 - **No new websites** for the app to connect to, without discussing it first.
 - **No raw HTML on the page,** such as `{@html}` or `innerHTML`. Names from the game could carry someone else's code. Only the app's own icons use it, and a test checks.
 - **Never show missing data as "you have none".** If it isn't known, say so or leave it out.
