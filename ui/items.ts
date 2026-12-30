@@ -1,4 +1,4 @@
-import type { Item } from '../src/shared/model.ts';
+import type { Item, StepNow } from '../src/shared/model.ts';
 
 /** Items and cargo are numbered separately, so the type is part of it. */
 export const keyOf = (i: Item) => `${i.type}:${i.id}`;
@@ -7,3 +7,8 @@ export const rarity = (i: Item) => (i.rarity === 'Common' ? '' : i.rarity);
 export const tier = (i: Item) => (i.tier > 0 ? `T${i.tier}` : 'M');
 export const about = (i: Item) => [rarity(i), tier(i)].filter(Boolean).join(' ');
 export const amount = (n: number) => n.toLocaleString('en-AU');
+/** Where to make something, and what goes in. A no-break space keeps each amount with the end of its name. */
+export const making = ({ station, uses }: Pick<StepNow, 'station' | 'uses'>) => [
+  station && `at ${/^[aeiou]/i.test(station) ? 'an' : 'a'} ${station}`,
+  uses.length > 0 && `using ${uses.map((u) => `${u.name}\u00a0×${amount(u.quantity)}`).join(', ')}`,
+].filter(Boolean).join(', ');

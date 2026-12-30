@@ -5,7 +5,7 @@
   import FilterBox from './Filter.svelte';
   import Icon from './Icon.svelte';
   import Needs from './Needs.svelte';
-  import { amount, keyOf, rarity, tier } from './items.ts';
+  import { amount, keyOf, making, rarity, tier } from './items.ts';
   import Ways from './Ways.svelte';
 
   let { grind, snapshot, goals, now, toTodo, prefs = $bindable(), filter = $bindable() }: { grind: AppState['grind']; snapshot: Snapshot | null; goals: GoalNow[]; now: number; toTodo: () => void; prefs: Prefs; filter: Filter } = $props();
@@ -33,9 +33,7 @@
   function more(s: StepNow): string {
     if (s.done !== null) return `already started at ${s.from}, ${Math.floor(s.done * 100)}% done`;
     if (s.kind === 'wait') return [`in ${s.from}`, s.queued ? 'queued' : s.until !== null && timeLeft(s.until - now)].filter(Boolean).join(', ');
-    if (s.from) return `from ${s.from}`;
-    const uses = s.uses.map((u) => `${u.name} ×${amount(u.quantity)}`).join(', ');
-    return s.station ? `at ${/^[aeiou]/i.test(s.station) ? 'an' : 'a'} ${s.station}, using ${uses}` : uses;
+    return s.from ? `from ${s.from}` : making(s);
   }
 </script>
 
@@ -72,7 +70,7 @@
             {#if rarity(s.item)}<span class="soft">{rarity(s.item)}</span>{/if}
             <span class="many">{s.about ? 'about ' : ''}×{amount(s.quantity)}</span>
             <Needs needs={s.needs} />
-            <span class="soft">{more(s)}</span>
+            <span class="soft" class:using={s.uses.length > 0}>{more(s)}</span>
           </span>
           {#if s.choice}
             {@const open = choosing === idOf(s)}
