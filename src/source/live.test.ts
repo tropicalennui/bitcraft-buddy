@@ -1,6 +1,6 @@
 import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { createListen, parseRow, toGearSets, toLearned, toLiveCrafts, toProfessions, type Row, type Tables } from './live.ts';
+import { createListen, liveQueries, parseRow, toGearSets, toLearned, toLiveCrafts, toProfessions, type Row, type Tables } from './live.ts';
 
 // All made up. The IDs are deliberately too big for a normal JavaScript number.
 const me = '9007199254740993001';
@@ -53,7 +53,7 @@ function rig(t: { after(f: () => void): void }) {
     return s;
   })(14, ['SELECT 1'], (tables) => got.push(tables));
   const say = (message: unknown, s = sockets.at(-1)!) => s.onmessage!.call(s as WebSocket, { data: JSON.stringify(message) } as MessageEvent);
-  const answer = (id: string) => say({ InitialSubscription: { database_update: { tables: [{ table_name: 'a', updates: [{ inserts: [`{"entity_id":${id}}`] }] }] } } });
+  const answer = (id: string) => say({ InitialSubscription: { database_update: { tables: [{ table_name: 'equipment_state', updates: [{ inserts: [`{"entity_id":${id}}`] }] }] } } });
   return { urls, sockets, sent, got, stop, say, answer, closed: () => closed };
 }
 
@@ -64,7 +64,7 @@ test("listens on the region's own port, and asks again after changes", (t) => {
   r.say({ IdentityToken: {} });
   assert.deepEqual(JSON.parse(r.sent[0]).Subscribe.query_strings, ['SELECT 1']);
   r.answer(me);
-  assert.deepEqual(r.got, [{ a: [{ entity_id: me }] }]);
+  assert.deepEqual(r.got, [{ equipment_state: [{ entity_id: me }] }]);
   // Several changes at once are one question.
   for (let i = 0; i < 3; i++) r.say({ TransactionUpdate: {} });
   mock.timers.tick(300);
@@ -91,4 +91,19 @@ test('a lost or silent connection is tried again, less and less often', (t) => {
   mock.timers.tick(30_000);
   assert.equal(r.urls.length, 3);
   r.stop();
+});
+
+test('only the tables we ask for are read, whatever else is sent', (t) => {
+  const r = rig(t), table = (table_name: string, ...ids: string[]) => ({ table_name, updates: ids.map((id) => ({ inserts: [`{"entity_id":${id}}`] })) });
+  const say = (...tables: unknown[]) => r.say({ InitialSubscription: { database_update: { tables } } });
+  r.say({ IdentityToken: {} });
+  const ours = liveQueries(me).map((q) => /FROM (\w+)/.exec(q)![1]);
+  // These names clash with ones built into JavaScript.
+  say(...['__proto__', 'constructor', 'toString', 'made_up_state'].map((name) => table(name, '1')), ...ours.map((name) => table(name, me, '5')));
+  assert.deepEqual(r.got, [Object.fromEntries(ours.map((name) => [name, [{ entity_id: me }, { entity_id: 5 }]]))]);
+  // The connection stays up, a table that wasn't sent stays missing, and the same one twice is joined.
+  say(table('equipment_state', '1'), table('equipment_state', '2'));
+  assert.deepEqual(r.got[1], { equipment_state: [{ entity_id: 1 }, { entity_id: 2 }] });
+  assert.equal(r.closed(), 0);
+  assert.equal(({} as Row).entity_id, undefined);
 });
