@@ -51,12 +51,9 @@ export const rankOf = (r: Recipe, able: Able) => (r.never ? 2 : able.can(r) ? 0 
 /** In swings of a tool, roughly. Each tier is harder to come by than the one before. */
 const HUNT = 200, TOKEN = 5000, UNKNOWN = 1e5, CRAFT = 5, LAST = 1e6;
 
-/**
- * The simplest recipe for everything, working up from what can be gathered.
- * Following them never goes round in a circle, even where a plant gives back its own seeds.
- */
-export function simplest(book: Book, able = ANYONE): { effort: Map<Key, number>; recipe: Map<Key, number> } {
-  const effort = new Map<Key, number>(), recipe = new Map<Key, number>(), tokens = new Set(book.currency);
+/** How hard each thing is to get before making anything. Things that can only be made are left out. */
+function withoutMaking(book: Book): Map<Key, number> {
+  const effort = new Map<Key, number>(), tokens = new Set(book.currency);
   const weight = (k: Key) => 3 ** (book.tiers[k] ?? 0);
   for (const k of Object.keys(book.tiers) as Key[]) {
     const source = book.sources[k];
@@ -64,6 +61,15 @@ export function simplest(book: Book, able = ANYONE): { effort: Map<Key, number>;
     else if (source) effort.set(k, weight(k) * (source.average ? 1 / source.average : HUNT));
     else if (!book.makes[k]) effort.set(k, weight(k) * UNKNOWN);
   }
+  return effort;
+}
+
+/**
+ * The simplest recipe for everything, working up from what can be gathered.
+ * Following them never goes round in a circle, even where a plant gives back its own seeds.
+ */
+export function simplest(book: Book, able = ANYONE): { effort: Map<Key, number>; recipe: Map<Key, number> } {
+  const effort = withoutMaking(book), recipe = new Map<Key, number>();
   /** Whether making these would end up needing `k` itself. */
   function needs(uses: Recipe['uses'], k: Key): boolean {
     const seen = new Set<Key>(), next = uses.map(([u]) => u);
@@ -76,6 +82,13 @@ export function simplest(book: Book, able = ANYONE): { effort: Map<Key, number>;
     }
     return false;
   }
+  /** Whether this recipe is a better way to get `k` than the one chosen so far. */
+  function isBetter(r: Recipe, k: Key, now: number): boolean {
+    const old = book.recipes[recipe.get(k) ?? -1];
+    const gain = old ? rankOf(old, able) - rankOf(r, able) : 0;
+    const better = gain ? gain > 0 : now < (effort.get(k) ?? Infinity) * 0.999;
+    return better && (old === r || !needs(r.uses, k));
+  }
   const usable = Object.values(book.recipes).filter((r) => !r.unpacks);
   for (let changed = true; changed;) {
     changed = false;
@@ -84,10 +97,8 @@ export function simplest(book: Book, able = ANYONE): { effort: Map<Key, number>;
       if (total === Infinity) continue;
       for (const k of Object.keys(r.gives) as Key[]) {
         if (book.sources[k]?.main) continue;
-        const now = total / r.gives[k].average, old = book.recipes[recipe.get(k) ?? -1];
-        const gain = old ? rankOf(old, able) - rankOf(r, able) : 0;
-        const better = gain ? gain > 0 : now < (effort.get(k) ?? Infinity) * 0.999;
-        if (!better || (old !== r && needs(r.uses, k))) continue;
+        const now = total / r.gives[k].average;
+        if (!isBetter(r, k, now)) continue;
         effort.set(k, now);
         recipe.set(k, r.id);
         changed = true;

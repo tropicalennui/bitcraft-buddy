@@ -184,3 +184,23 @@ test("a goal that uses another's leftovers needs the steps behind them too", () 
   const deep = sharesOf([goal(3, 1), goal(4, 1), goal(8, 1)], [], bookOf([...usual, recipe(9, [[8, 1]], [[4, 1]])]));
   assert.deepEqual(deep.map(([line, shares]) => [line, '8' in (shares as object)]), [['1 gather 1 x1', true], ['2 make 2 x6', true], ['3 make 3 x2', true], ['4 make 4 x10', true], ['5 make 8 x1', true]]);
 });
+
+test('joined steps keep the least certain of what each one says', () => {
+  const join = (state: Coming['state'], ...some: Partial<Coming>[]) => {
+    const [step, ...rest] = createPlanner(bookOf(usual)).plan([goal(3, some.length)], [], some.map((s) => coming(state, 3, 1, s)));
+    assert.deepEqual([step.quantity, rest.length], [some.length, 0]);
+    return step;
+  };
+  const wait = join('wait', { until: 100 }, { until: null, about: true, queued: true });
+  assert.ok(wait.kind === 'wait');
+  assert.deepEqual([wait.until, wait.queued, wait.about], [null, true, true]);
+  const finish = join('started', { done: 0.7 }, { done: 0.2 }, { done: 0.5 });
+  assert.ok(finish.kind === 'finish');
+  assert.deepEqual([finish.done, finish.about], [0.2, false]);
+});
+
+test('joined crafts add up what they use', () => {
+  const make = createPlanner(bookOf(usual)).plan([goal(10, 1), goal(4, 1)], [pile('you', [[2, 90]])]).find((s) => s.kind === 'make' && s.key === k(3));
+  assert.ok(make?.kind === 'make');
+  assert.deepEqual([make.quantity, make.uses], [5, [[k(2), 15]]]);
+});

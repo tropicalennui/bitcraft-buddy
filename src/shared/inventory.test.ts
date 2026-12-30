@@ -76,3 +76,18 @@ test('claims are split by region, and nothing is hidden when the region is not k
 test('time left is rounded up, so nothing is ready later than it says', () => {
   assert.deepEqual([-5, 1, 30_000, 61_000, 3_600_000, 5_430_000, 360_000_000].map(timeLeft), ['almost done', '00:00:01 left', '00:00:30 left', '00:01:01 left', '01:00:00 left', '01:30:30 left', '100:00:00 left']);
 });
+
+test('settings that are far too long are cut short, and strange claims are left out', () => {
+  const many = <T>(n: number, make: (i: number) => T) => Array.from({ length: n }, (_, i) => make(i));
+  const p = readPrefs({
+    own: Object.fromEntries(many(600, (i) => [`a${i}`, 'az'])), recipes: Object.fromEntries(many(2100, (i) => [`Item:${i}`, i])),
+    regions: many(60, (i) => 59 - i), skip: many(1100, String), claims: many(12, (i) => ({ id: String(i), name: 'Hollow', region: 4 })),
+  });
+  assert.deepEqual([Object.keys(p.own).length, Object.keys(p.recipes).length, p.regions.length, p.skip.length, p.claims.length], [500, 2000, 50, 1000, 10]);
+  assert.deepEqual([p.regions[0], p.regions[49]], [0, 49]);
+  const claims = [{ id: '1', name: '' }, { id: '2', name: 'x'.repeat(101) }, { id: 3, name: 'Hollow' }, { id: '4', name: 'Old', region: 4 }, { id: '5', name: 'Far', region: 5000 }, { id: '4', name: 'New', region: 4 }];
+  assert.deepEqual(readPrefs({ claims }).claims, [{ id: '4', name: 'New', region: 4 }, { id: '5', name: 'Far', region: null }]);
+  assert.deepEqual(readPrefs({ own: 'az', off: 'bank', textSize: '20', regions: 4, skip: {}, recipes: null, claims: 'x' }), readPrefs({}));
+  assert.equal(readPrefs({ textSize: 1 }).textSize, 14);
+  assert.deepEqual(readPrefs({ recipes: { 'Item:5': 2 ** 53 } }).recipes, {}, 'a number too big to be exact');
+});

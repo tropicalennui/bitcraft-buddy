@@ -1,5 +1,5 @@
 import type { Claim, Group, Place, Stack } from './model.ts';
-import { fields } from './unchecked.ts';
+import { fields, isExact, isWhole, list } from './unchecked.ts';
 
 export type Order = 'none' | 'az' | 'za' | 'most' | 'least';
 /**
@@ -26,32 +26,33 @@ const isRegion = (x: unknown): x is number => Number.isInteger(x) && (x as numbe
 
 const isOrder = (x: unknown): x is Order => typeof x === 'string' && Object.hasOwn(ORDER_NAMES, x);
 
+/** The parts of an object that have a good name and a good value. */
+const keep = <T>(x: unknown, name: RegExp, isGood: (v: unknown) => v is T, most: number): Record<string, T> =>
+  Object.fromEntries(Object.entries(fields(x)).filter((e): e is [string, T] => name.test(e[0]) && isGood(e[1])).slice(0, most));
+
+function readClaims(x: unknown): Claim[] {
+  const claims = new Map<string, Claim>();
+  for (const c of list(x)) {
+    const { id, name, region } = fields(c);
+    if (isId(id) && typeof name === 'string' && name && name.length <= 100) claims.set(id, { id, name, region: isRegion(region) ? region : null });
+  }
+  return [...claims.values()].slice(0, MOST_CLAIMS);
+}
+
 /** Reads saved or submitted settings, dropping anything that isn't recognised. */
 export function readPrefs(x: unknown): Prefs {
-  const p = defaultPrefs();
-  if (typeof x !== 'object' || x === null) return p;
-  const raw = x as Record<string, unknown>;
-  if (isOrder(raw.sort)) p.sort = raw.sort;
-  if (typeof raw.own === 'object' && raw.own !== null) {
-    p.own = Object.fromEntries(Object.entries(raw.own).filter(([k, v]) => /^\w{1,40}$/.test(k) && isOrder(v)).slice(0, 500));
-  }
-  if (Array.isArray(raw.off)) p.off = (Object.keys(GROUPS) as Group[]).filter((g) => g !== 'you' && (raw.off as unknown[]).includes(g));
-  if (Number.isInteger(raw.textSize)) p.textSize = Math.min(TEXT_SIZE.max, Math.max(TEXT_SIZE.min, raw.textSize as number));
-  if (Array.isArray(raw.regions)) p.regions = [...new Set(raw.regions.filter(isRegion))].sort((a, b) => a - b).slice(0, 50);
-  if (Array.isArray(raw.skip)) p.skip = [...new Set(raw.skip.filter(isId))].slice(0, 1000);
-  p.hide = raw.hide === true;
-  if (typeof raw.recipes === 'object' && raw.recipes !== null) {
-    p.recipes = Object.fromEntries(Object.entries(raw.recipes).filter(([k, v]) => /^(Item|Cargo):\d{1,15}$/.test(k) && Number.isSafeInteger(v)).slice(0, 2000));
-  }
-  if (Array.isArray(raw.claims)) {
-    const claims = new Map<string, Claim>();
-    for (const c of raw.claims) {
-      const { id, name, region } = fields(c);
-      if (isId(id) && typeof name === 'string' && name && name.length <= 100) claims.set(id, { id, name, region: isRegion(region) ? region : null });
-    }
-    p.claims = [...claims.values()].slice(0, MOST_CLAIMS);
-  }
-  return p;
+  const raw = fields(x), off = list(raw.off), usual = defaultPrefs();
+  return {
+    sort: isOrder(raw.sort) ? raw.sort : usual.sort,
+    own: keep(raw.own, /^\w{1,40}$/, isOrder, 500),
+    off: (Object.keys(GROUPS) as Group[]).filter((g) => g !== 'you' && off.includes(g)),
+    textSize: isWhole(raw.textSize) ? Math.min(TEXT_SIZE.max, Math.max(TEXT_SIZE.min, raw.textSize)) : usual.textSize,
+    regions: [...new Set(list(raw.regions).filter(isRegion))].sort((a, b) => a - b).slice(0, 50),
+    claims: readClaims(raw.claims),
+    skip: [...new Set(list(raw.skip).filter(isId))].slice(0, 1000),
+    recipes: keep(raw.recipes, /^(Item|Cargo):\d{1,15}$/, isExact, 2000),
+    hide: raw.hide === true,
+  };
 }
 
 const REGIONAL = new Set<Group>(['bank', 'house', 'claim']);
