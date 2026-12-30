@@ -210,22 +210,30 @@ function join(some: Share[], more: Share[]): Share[] {
   return [...all.values()];
 }
 
+/** Steps with the same one of these are the same step. */
+const idOf = (s: Step) => [s.stage, s.kind, s.key, 'from' in s ? s.from : '', s.kind === 'make' ? s.recipe : ''].join('|');
+
+/** Adds a step to one that's the same. */
+function addTo(old: Step, s: Step): void {
+  old.quantity += s.quantity;
+  old.shares = join(old.shares, s.shares);
+  if ('about' in old && 'about' in s) old.about ||= s.about;
+  // Several at one station are only all done when the last one is.
+  if (old.kind === 'wait' && s.kind === 'wait') {
+    old.until = old.until === null || s.until === null ? null : Math.max(old.until, s.until);
+    old.queued ||= s.queued;
+  }
+  if (old.kind === 'finish' && s.kind === 'finish') old.done = Math.min(old.done, s.done);
+  if (old.kind === 'make' && s.kind === 'make') old.uses = old.uses.map(([k, n], i) => [k, n + s.uses[i][1]]);
+}
+
 /** The same step for several goals becomes one. */
 function merge(steps: Step[]): Step[] {
   const all = new Map<string, Step>();
   for (const s of steps) {
-    const id = [s.stage, s.kind, s.key, 'from' in s ? s.from : '', s.kind === 'make' ? s.recipe : ''].join('|'), old = all.get(id);
-    if (!old) { all.set(id, s.kind === 'make' ? { ...s, uses: s.uses.map(([k, n]) => [k, n]) } : { ...s }); continue; }
-    old.quantity += s.quantity;
-    old.shares = join(old.shares, s.shares);
-    if ('about' in old && 'about' in s) old.about ||= s.about;
-    // Several at one station are only all done when the last one is.
-    if (old.kind === 'wait' && s.kind === 'wait') {
-      old.until = old.until === null || s.until === null ? null : Math.max(old.until, s.until);
-      old.queued ||= s.queued;
-    }
-    if (old.kind === 'finish' && s.kind === 'finish') old.done = Math.min(old.done, s.done);
-    if (old.kind === 'make' && s.kind === 'make') old.uses = old.uses.map(([k, n], i) => [k, n + s.uses[i][1]]);
+    const id = idOf(s), old = all.get(id);
+    if (old) addTo(old, s);
+    else all.set(id, { ...s });
   }
   return [...all.values()];
 }

@@ -1,22 +1,2 @@
 {
-  "src/gamedata/recipes.ts": {
-    "complexity": {
-      "count": 2
-    }
-  },
-  "src/planner/book.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/planner/plan.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/shared/inventory.ts": {
-    "complexity": {
-      "count": 1
-    }
-  }
 }

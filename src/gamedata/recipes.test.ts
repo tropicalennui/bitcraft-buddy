@@ -67,3 +67,67 @@ test("a skill only counts as improved when there's experience in it, which there
   assert.deepEqual([1, 2, 4].map((id) => book.recipes[id].trains), ['Smithing', '', '']);
   assert.deepEqual([book.sources['Item:1'].trains, book.sources['Item:9'].trains], ['Mining', 'Hunting']);
 });
+
+const nothing = { items: [], cargo: [], lists: [], crafting: [], extraction: [], skills: [], stations: [], knowledge: [] };
+const pick = (probability: number, ...items: object[]) => ({ probability, items });
+
+test('a random reward can hold another one', () => {
+  const { recipes } = toBook({
+    ...nothing, items: [item(1, 'Ore'), item(2, 'Chest', { item_list_id: 1 }), item(3, 'Pouch', { item_list_id: 2 }), item(4, 'Gem'), item(5, 'Dust')],
+    lists: [{ id: 1, possibilities: [pick(1, stack(3, 2)), pick(1, stack(5, 4))] }, { id: 2, possibilities: [pick(1, stack(4, 3)), pick(3, stack(5, 1))] }],
+    crafting: [craft(1, [stack(1, 1)], [stack(2, 10)])],
+  });
+  // Half the chests hold two pouches, and a quarter of the pouches hold three gems.
+  assert.deepEqual(recipes[1].gives, { 'Item:4': { average: 7.5, sure: false }, 'Item:5': { average: 27.5, sure: false } });
+});
+
+test('a reward that is the same whatever you get is sure, and one that holds itself stops', () => {
+  const { recipes } = toBook({
+    ...nothing, items: [item(1, 'Ore'), item(2, 'Bag', { item_list_id: 1 }), item(3, 'Loop', { item_list_id: 2 }), item(4, 'Gem'), item(6, 'Empty', { item_list_id: 3 })],
+    lists: [{ id: 1, possibilities: [pick(1, stack(4, 2)), pick(1, stack(4, 2))] }, { id: 2, possibilities: [pick(1, stack(3, 1))] }, { id: 3, possibilities: [] }],
+    crafting: [craft(1, [stack(1, 1)], [stack(2, 1), stack(4, 1)]), craft(2, [stack(1, 1)], [stack(3, 1)]), craft(3, [stack(1, 1)], [stack(6, 1)])],
+  });
+  assert.deepEqual([1, 2, 3].map((id) => recipes[id].gives), [{ 'Item:4': { average: 3, sure: true } }, { 'Item:3': { average: 1, sure: true } }, { 'Item:6': { average: 1, sure: true } }]);
+});
+
+test('the best place to gather something wins, whichever comes first', () => {
+  const place = (level: number, quantity: number, probability = 1, ...more: object[]) => ({ id: 1, level_requirements: [{ skill_id: 5, level }], extracted_item_stacks: [{ item_stack: stack(1, quantity), probability }, ...more] });
+  const best = (...extraction: ReturnType<typeof place>[]) => {
+    const [one, other] = [extraction, extraction.toReversed()].map((rows) => toBook({ ...nothing, extraction: rows, skills: [{ id: 5, name: 'Mining' }] }).sources['Item:1']);
+    assert.deepEqual(one, other);
+    return one && [one.main, one.level, one.average];
+  };
+  const ore = { item_stack: stack(2, 1), probability: 1 };
+  assert.deepEqual(best(place(9, 1), place(1, 50, 0.1, ore)), [true, 9, 1], 'what a place is for beats a lucky extra');
+  assert.deepEqual(best(place(9, 5), place(3, 1)), [true, 3, 1], 'then the lowest level');
+  assert.deepEqual(best(place(3, 1), place(3, 2)), [true, 3, 2], 'then the most');
+  assert.deepEqual(best(place(1, 1, 0.1, ore), place(9, 2, 0.1, ore)), [false, 9, 0.2], 'between extras, only the most counts');
+  assert.equal(best(place(1, 1, 0, ore)), undefined, 'something you never get has no place');
+});
+
+test("a reward isn't sure when the amount changes, or when only part of it is certain", () => {
+  const { recipes } = toBook({
+    ...nothing, items: [item(1, 'Ore'), item(2, 'Chest', { item_list_id: 1 }), item(3, 'Gem')],
+    lists: [{ id: 1, possibilities: [pick(1, stack(3, 1)), pick(1, stack(3, 3))] }],
+    crafting: [craft(1, [stack(1, 1)], [stack(2, 1)]), craft(2, [stack(1, 1)], [stack(2, 1), stack(3, 1)])],
+  });
+  assert.deepEqual([1, 2].map((id) => recipes[id].gives['Item:3']), [{ average: 2, sure: false }, { average: 3, sure: false }]);
+});
+
+test('two chances of the same thing are less likely than both added together', () => {
+  // Each pouch has a gem half the time, so two have at least one 75% of the time.
+  const { sources } = toBook({
+    ...nothing, items: [item(1, 'Two Pouches', { item_list_id: 1 }), item(2, 'Pouch', { item_list_id: 2 }), item(3, 'Gem'), item(4, 'Dust'), item(5, 'Ore')],
+    lists: [{ id: 1, possibilities: [pick(1, stack(2, 1), stack(2, 1))] }, { id: 2, possibilities: [pick(1, stack(3, 1)), pick(1, stack(4, 1))] }],
+    extraction: [{ id: 1, extracted_item_stacks: [{ item_stack: stack(5, 1), probability: 1 }, { item_stack: stack(1, 1), probability: 0.3 }] }],
+  });
+  assert.equal(sources['Item:3'].main, false, '75% of 0.3 is under a quarter, but 100% of it would not be');
+});
+
+test('an animal that can be gathered is gathered, not hunted', () => {
+  const { sources } = toBook({
+    ...nothing, items: [item(1, 'Snail', { tag: 'Animal' }), item(2, 'Goat', { tag: 'Animal' })], skills: [{ id: 5, name: 'Foraging' }],
+    extraction: [{ id: 1, level_requirements: [{ skill_id: 5, level: 2 }], extracted_item_stacks: [{ item_stack: stack(1, 1), probability: 1 }] }],
+  });
+  assert.deepEqual([sources['Item:1'].skill, sources['Item:2'].skill], ['Foraging', 'Hunting']);
+});

@@ -190,7 +190,7 @@ They come from the community [BitCraft_GameData](https://github.com/BitCraftTool
 
 Some things in there are easy to trip over:
 
-- **Random results** are in `item_list_desc`. We use the average, and mark the step as an estimate.
+- **Random results** are in `item_list_desc`, sometimes with one inside another. `src/gamedata/rewards.ts` works out the average, and we mark the step as an estimate.
 - **Better rarities:** a craft that might give a better one counts it as the plain one too.
 - **Repairs** use up the item they make, so they're left out.
 - **The developers' own recipes** need something players can't learn. They're only used when there's no other way, and never offered as a choice.
@@ -288,6 +288,7 @@ Recipes and items are too big for that, so they're in the browser's cache, as `c
 | To test | Start from |
 | --- | --- |
 | Which steps you get, and in what order | `src/planner/plan.test.ts` |
+| Which recipe is the simplest | `src/planner/book.test.ts` |
 | Filtering Grind | `src/shared/filter.test.ts` |
 | Reading the relay's answers | `src/source/shape.test.ts`, `relay.test.ts` and `live.test.ts` |
 | Reading the game's recipes | `src/gamedata/recipes.test.ts` |
@@ -300,7 +301,7 @@ Recipes and items are too big for that, so they're in the browser's cache, as `c
 **`npm run check` looks for mistakes without running the code.** svelte-check finds things that don't fit together. Then ESLint checks the code, screens, styles and tools for likely mistakes, and for functions with a complexity over 15.
 
 - Its rules are in `eslint.config.js`, with the reason beside each one we changed
-- Problems from before ESLint was added are counted in `eslint-suppressions.json`, so they don't fail. It only counts them for each file and rule, so a new problem can slip through if an old one like it is fixed at the same time. The list should only ever get shorter
+- `eslint-suppressions.json` was for problems from before ESLint was added. They're all fixed, so it's empty and should stay that way
 - [Contributing](../CONTRIBUTING.md#if-eslint-finds-something) says what to do when it finds something
 
 **Use demo data,** never a real player's. Invent the names, and give players and claims long IDs, like `9007199254740993001`. Those are too big for normal numbers, so the test also catches an ID that gets changed by accident.
