@@ -92,6 +92,7 @@ The relay sits behind `GameSource` in `src/source/relay.ts`, so another source c
 | [Svelte](https://svelte.dev/docs/svelte/overview) | The screens |
 | [Vite](https://vite.dev) | Turning the code into files a browser can use |
 | [TypeScript](https://www.typescriptlang.org) and svelte-check | Finding mistakes before the code runs |
+| [ESLint](https://eslint.org) | Finding code that works, but is risky or hard to follow |
 
 The versions are in `package.json` and `.devcontainer/Containerfile`. Only Svelte, and the few packages it uses itself, end up in the app.
 
@@ -294,6 +295,12 @@ Recipes and items are too big for that, so they're in the browser's cache, as `c
 | Saving, backups and running out of room | `src/store/store.test.ts` |
 
 **The screens don't have tests.** `npm run check` finds some mistakes in them, but you have to look at the rest yourself: a wide and a narrow window, bigger text, and only the keyboard. The [style guide](Style.md) says what to look for.
+
+**`npm run check` looks for mistakes without running the code.** svelte-check finds things that don't fit together. Then ESLint checks the code, screens, styles and tools for likely mistakes, and for functions with a complexity over 15.
+
+- Its rules are in `eslint.config.js`, with the reason beside each one we changed
+- Problems from before ESLint was added are counted in `eslint-suppressions.json`, so they don't fail. It only counts them for each file and rule, so a new problem can slip through if an old one like it is fixed at the same time. The list should only ever get shorter
+- [Contributing](../CONTRIBUTING.md#if-eslint-finds-something) says what to do when it finds something
 
 **Use demo data,** never a real player's. Invent the names, and give players and claims long IDs, like `9007199254740993001`. Those are too big for normal numbers, so the test also catches an ID that gets changed by accident.
 
