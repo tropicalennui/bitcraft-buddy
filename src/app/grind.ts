@@ -71,13 +71,14 @@ export function createGrind(items: () => Promise<Catalogue>, book: () => Promise
     lines(steps: Step[], owned: Owned): StepNow[] {
       if (!ready) return [];
       const { recipes } = ready, me = maker(), planner = plannerFor(me);
+      const named = (uses: [Key, number][]) => uses.map(([k, quantity]) => ({ name: describe(k).name, quantity }));
       return steps.map((s): StepNow => {
         return {
           stage: s.stage, kind: s.kind === 'finish' ? 'make' : s.kind, item: describe(s.key), quantity: s.quantity, trains: s.trains,
           needs: lacking(s.skill, s.level, s.kind === 'make' ? recipes.recipes[s.recipe].learn : [], me),
           from: 'from' in s ? s.from : null,
           station: s.kind === 'make' ? recipes.recipes[s.recipe].station ?? null : null,
-          uses: s.kind === 'make' ? s.uses.map(([k, quantity]) => ({ name: describe(k).name, quantity })) : [],
+          uses: s.kind === 'make' ? named(s.uses) : [], shares: s.shares.map((o) => ({ ...o, uses: named(o.uses) })),
           about: 'about' in s && s.about,
           until: s.kind === 'wait' ? s.until : null, queued: s.kind === 'wait' && s.queued, done: s.kind === 'finish' ? s.done : null,
           recipe: s.kind === 'make' ? s.recipe : null, choice: s.kind === 'make' && open(s.key, owned, planner).filter((r) => r.id === s.recipe || !me.hide || can(r, me)).length > 1,
