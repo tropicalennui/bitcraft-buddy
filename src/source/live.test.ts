@@ -47,12 +47,12 @@ function rig(t: { after(f: () => void): void }) {
   const urls: string[] = [], sockets: Socket[] = [], sent: string[] = [], got: Tables[] = [];
   let closed = 0;
   const stop = createListen((url) => {
-    const s: Socket = { send: (text) => { sent.push(String(text)); }, close: () => { closed++; }, onmessage: null, onerror: null, onclose: null };
+    const s: Socket = { send: (text) => { sent.push(text as string); }, close: () => { closed++; }, onmessage: null, onerror: null, onclose: null };
     urls.push(url);
     sockets.push(s);
     return s;
   })(14, ['SELECT 1'], (tables) => got.push(tables));
-  const say = (message: unknown, s = sockets.at(-1)!) => s.onmessage!.call(s as WebSocket, { data: JSON.stringify(message) } as MessageEvent);
+  const say = (message: unknown, s = sockets.at(-1)!) => { s.onmessage!.call(s as WebSocket, { data: JSON.stringify(message) } as MessageEvent); };
   const answer = (id: string) => say({ InitialSubscription: { database_update: { tables: [{ table_name: 'equipment_state', updates: [{ inserts: [`{"entity_id":${id}}`] }] }] } } });
   return { urls, sockets, sent, got, stop, say, answer, closed: () => closed };
 }
@@ -62,7 +62,7 @@ test("listens on the region's own port, and asks again after changes", (t) => {
   assert.deepEqual(r.urls, ['wss://relay.bitcraftsync.app:3014/v1/database/idc-14/subscribe?compression=None']);
   assert.equal(r.sent.length, 0, 'the relay speaks first');
   r.say({ IdentityToken: {} });
-  assert.deepEqual(JSON.parse(r.sent[0]).Subscribe.query_strings, ['SELECT 1']);
+  assert.deepEqual((JSON.parse(r.sent[0]) as { Subscribe: { query_strings: string[] } }).Subscribe.query_strings, ['SELECT 1']);
   r.answer(me);
   assert.deepEqual(r.got, [{ equipment_state: [{ entity_id: me }] }]);
   // Several changes at once are one question.

@@ -115,7 +115,7 @@ export function createApp({ source, items, book, store, tabs, reload, dev = fals
       } catch (e) {
         // Usually no room left. The last complete set is still there.
         failing = true;
-        console.warn(`Could not save the refresh: ${e instanceof Error ? e.message : e}`);
+        console.warn(`Could not save the refresh: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
     changed();
@@ -159,25 +159,25 @@ export function createApp({ source, items, book, store, tabs, reload, dev = fals
   }
   return {
     /** Calls back now and after every change. Returns the function that stops it. */
-    follow(update: (state: AppState) => void) {
+    follow: (update: (state: AppState) => void) => {
       screens.add(update);
       tell();
       return () => { screens.delete(update); };
     },
-    choosePlayer({ id, name }: { id: string; name: string }) {
+    choosePlayer: ({ id, name }: { id: string; name: string }) => {
       store.follow({ id, name, region: null, online: null, lastActive: null });
       changed();
     },
-    forget() {
+    forget: () => {
       store.forget();
       changed();
     },
-    async location(): Promise<Location> {
+    location: async (): Promise<Location> => {
       const player = store.player();
       if (!player) throw new Error('Nobody is logged in');
       return source.location(player);
     },
-    async addGoal({ type, id }: Which, quantity: number) {
+    addGoal: async ({ type, id }: Which, quantity: number) => {
       const item = (await items()).find(type, id);
       if (!item) throw new Error('No such item');
       return changeGoals((goals, have) => addGoal(goals, item, quantity, have));
@@ -189,14 +189,14 @@ export function createApp({ source, items, book, store, tabs, reload, dev = fals
     waysToMake: ({ type, id }: Which) => grind.ways(`${type}:${id}`, owned()),
     findChoices: (name: string, all?: boolean) => grind.findChoices(name, owned(), all),
     chosenRecipes: (recipes: Prefs['recipes']) => grind.chosen(recipes),
-    savePrefs(prefs: Prefs) {
+    savePrefs: (prefs: Prefs) => {
       store.savePrefs(readPrefs(prefs));
       // Which places count may have changed, and that decides how much you have.
       saveGoals();
       changed();
     },
     /** Every tab starts again, so none of them carries on with the old settings. */
-    restore({ prefs, goals }: Backup) {
+    restore: ({ prefs, goals }: Backup) => {
       const player = store.player();
       if (!player) throw new Error('Nobody is logged in');
       store.restore(player.id, prefs, goals);

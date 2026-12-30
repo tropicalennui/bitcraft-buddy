@@ -31,7 +31,7 @@ test('only players whose names start with what you typed are found, closest firs
   // The relay sends every name with the text anywhere in it, in no order.
   const names = ['Old Mossy', 'Mosswick', 'Mossbramble', 'mossfoot', 'Peatmoss', 'MOSS'];
   const sent = names.map((username, i) => ({ entity_id: `900719925474099400${i}`, username, region: 4 }));
-  const { findPlayers } = createRelay({ names: async () => () => 'Stick', get: (async () => new Response(JSON.stringify(sent))) as typeof fetch });
+  const { findPlayers } = createRelay({ names: async () => () => 'Stick', get: (async () => new Response(JSON.stringify(sent))) });
   assert.deepEqual((await findPlayers('Moss')).map((p) => p.name), ['MOSS', 'mossfoot', 'Mosswick', 'Mossbramble']);
   assert.deepEqual(await findPlayers('wick'), []);
 });
@@ -40,7 +40,7 @@ test('claims that start with what you typed come first, then the ones that only 
   // The game's own places can't be followed, so they're left out.
   const names = ['The Old Maple', 'Mapleton', 'Greenmaple', 'Maple Cave', 'Maple Hollow', 'maple'];
   const sent = names.map((name, i) => ({ entity_id: `900719925474099500${i}`, name, region: 4, neutral: name === 'Maple Cave' }));
-  const { findClaims } = createRelay({ names: async () => () => 'Stick', get: (async () => new Response(JSON.stringify(sent))) as typeof fetch });
+  const { findClaims } = createRelay({ names: async () => () => 'Stick', get: (async () => new Response(JSON.stringify(sent))) });
   assert.deepEqual((await findClaims('Maple')).map((c) => c.name), ['maple', 'Mapleton', 'Maple Hollow', 'Greenmaple', 'The Old Maple']);
 });
 

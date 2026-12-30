@@ -37,7 +37,7 @@
   }
 </script>
 
-<svelte:window onkeydown={(e) => { if (e.key === 'Escape') choosing = ''; }} />
+<svelte:window onkeydown={(e: KeyboardEvent) => { if (e.key === 'Escape') choosing = ''; }} />
 
 <section id="grind" bind:this={page}>
   <div class="head">
@@ -77,7 +77,7 @@
             <button class="swap" data-swap="{s.item.type}:{s.item.id}" aria-expanded={open} aria-label="Choose a recipe for {s.item.name}" title="Choose a recipe" onclick={() => { choosing = open ? '' : idOf(s); }}><Icon name="swap" /></button>
           {/if}
         </li>
-        {#if s.choice && choosing === idOf(s)}<li><Ways item={s.item} now={s.recipe} hide={prefs.hide} {snapshot} choose={(id) => choose(s, id)} /></li>{/if}
+        {#if s.choice && choosing === idOf(s)}<li><Ways item={s.item} now={s.recipe} hide={prefs.hide} {snapshot} choose={(id: number) => choose(s, id)} /></li>{/if}
       {/each}
     </ul>
   {/each}

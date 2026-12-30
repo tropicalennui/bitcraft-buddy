@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { AppState, Location } from '../src/shared/model.ts';
+  import type { AppState, GoalNow, Location } from '../src/shared/model.ts';
   import { noFilter, type Filter } from '../src/shared/filter.ts';
   import { ago, regionsOf, type Prefs } from '../src/shared/inventory.ts';
   import { follow, prefs as readPrefs, savePrefs } from './api.ts';
@@ -46,7 +46,7 @@
     const text = JSON.stringify(readPrefs());
     if (prefs && text !== saved && JSON.stringify(prefs) === saved) {
       saved = text;
-      prefs = JSON.parse(text);
+      prefs = JSON.parse(text) as Prefs;
     }
   }));
   $effect(() => {
@@ -79,7 +79,7 @@
   {#if live.dev}<small id="dev">Dev Environment</small>{/if}
   <FirstOpen />
 {:else if live?.snapshot && prefs && asking}
-  <PickRegions snapshot={live.snapshot} done={(r) => { if (prefs) prefs.regions = r; }} />
+  <PickRegions snapshot={live.snapshot} done={(r: number[]) => { if (prefs) prefs.regions = r; }} />
 {:else if live?.player && prefs}
   <header>
     <b>Bitcraft Buddy{#if live.dev} <small>Dev Environment</small>{/if}</b>
@@ -97,7 +97,7 @@
     {#if page === 'settings'}
       <Settings player={live.player} snapshot={live.snapshot} grind={live.grind} gear={live.gear} professions={live.professions} bind:place {now} bind:prefs />
     {:else if page === 'todo'}
-      <Todo goals={live.goals} changed={(goals) => { if (live) live.goals = goals; }} />
+      <Todo goals={live.goals} changed={(goals: GoalNow[]) => { if (live) live.goals = goals; }} />
     {:else if page === 'grind'}
       <Grind grind={live.grind} snapshot={live.snapshot} goals={live.goals} {now} toTodo={() => go('todo')} bind:prefs bind:filter />
     {:else if page !== 'inventory'}

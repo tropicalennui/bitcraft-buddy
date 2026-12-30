@@ -31,17 +31,18 @@
     found = name.length < 2 ? [] : still;
     at = -1;
     if (name.length < 2) return;
-    timer = setTimeout(async () => {
-      try {
-        const players = await findPlayers(name);
-        if (mine !== search) return;
-        found = players;
-        at = players.length === 1 ? 0 : -1;
-        message = players.length ? '' : 'Nobody by that name.';
-      } catch {
-        if (mine === search) message = "Can't search right now. Try again in a moment.";
-      }
-    }, 350);
+    timer = setTimeout(() => void ask(name, mine), 350);
+  }
+  async function ask(name: string, mine: number) {
+    try {
+      const players = await findPlayers(name);
+      if (mine !== search) return;
+      found = players;
+      at = players.length === 1 ? 0 : -1;
+      message = players.length ? '' : 'Nobody by that name.';
+    } catch {
+      if (mine === search) message = "Can't search right now. Try again in a moment.";
+    }
   }
   function choose(p: Player) {
     try {
@@ -67,7 +68,7 @@
     } else if (e.key === 'Escape') found = [];
   }
   let hidden = $state(false);
-  $effect(() => { box.focus(); isPrivate().then((yes) => { hidden = yes; }); });
+  $effect(() => { box.focus(); void isPrivate().then((yes) => { hidden = yes; }); });
 </script>
 
 <main id="hello">

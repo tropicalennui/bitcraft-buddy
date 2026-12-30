@@ -1,5 +1,5 @@
 import { MOST_GOALS, MOST_WANTED, keyOf } from '../planner/goals.ts';
-import { defaultPrefs, readPrefs, type Prefs } from '../shared/inventory.ts';
+import { readPrefs, type Prefs } from '../shared/inventory.ts';
 import type { Goal, Player, Snapshot } from '../shared/model.ts';
 
 /** The part of the browser's local storage this needs. */

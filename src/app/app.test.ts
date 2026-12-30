@@ -245,7 +245,7 @@ test("what you haven't learned is marked, and hiding what you can't make changes
   assert.deepEqual(await see({ hide: true, recipes: { 'Item:5': 1 } }), [1, ['Tool Bundle'], true], 'a saved choice stays');
   assert.deepEqual(app.chosenRecipes({ 'Item:5': 1 }).map((c) => c.needs), [['Tool Bundle']]);
   // Learning it takes the label away.
-  live.learned!.push(7);
+  live.learned.push(7);
   assert.deepEqual([await see({ hide: true, recipes: { 'Item:5': 1 } }), await see({ hide: true })], [[1, [], true], [1, [], true]]);
   live.learned = null;
   app.forget();

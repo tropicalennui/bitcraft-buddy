@@ -33,4 +33,18 @@ test('only the built files can be read', async (t) => {
     assert.equal((await get(path)).status, 404, path);
   }
   assert.equal((await get('/', 'POST')).status, 404);
+  assert.equal((await get('//')).status, 404, "an address that can't be read");
+  assert.equal((await get('/')).status, 200, 'still running');
+});
+
+test('a request that goes wrong never stops the server', async (t) => {
+  // Not a folder at all, so every request fails.
+  const server = createFiles(undefined as unknown as string).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const ask = () => new Promise((done, fail) => {
+    request({ agent: direct, host: '127.0.0.1', port: (server.address() as AddressInfo).port, path: '/' }, done).on('error', fail).end();
+  });
+  await assert.rejects(ask(), { code: 'ECONNRESET' });
+  await assert.rejects(ask(), { code: 'ECONNRESET' }, 'still running');
 });

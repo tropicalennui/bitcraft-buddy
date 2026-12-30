@@ -12,7 +12,7 @@
 <main id="hello">
   <div>
     <h1>And where do you keep your treasures?</h1>
-    <div class="pick"><Regions places={snapshot.places} {chosen} change={(r) => { picked = r; }} /></div>
+    <div class="pick"><Regions places={snapshot.places} {chosen} change={(r: number[]) => { picked = r; }} /></div>
     <button class="btn" onclick={() => done($state.snapshot(chosen))}>Done</button>
   </div>
 </main>

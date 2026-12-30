@@ -31,7 +31,7 @@ test('a failed download is tried again, and storage that refuses is not a failur
   mock.method(console, 'warn', () => {});
   t.after(() => mock.restoreAll());
   let status = 500;
-  const load = createKept(shelf(true).s, 'things-1', async (download) => (await download('thing_desc')).length, (async () => new Response('[{"id":1}]', { status })) as typeof fetch);
+  const load = createKept(shelf(true).s, 'things-1', async (download) => (await download('thing_desc')).length, (async () => new Response('[{"id":1}]', { status })));
   await assert.rejects(load(), /500/);
   status = 200;
   assert.equal(await load(), 1);

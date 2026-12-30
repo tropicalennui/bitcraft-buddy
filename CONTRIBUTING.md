@@ -52,6 +52,7 @@ Please do! This whole project is developed using AI, and we'd encourage you to u
   ```
 
   On a screen, outside the script, use `<!-- eslint-disable-next-line rule-name -- reason -->`. In CSS, use `/* eslint-disable-next-line rule-name -- reason */`.
+- **If it says "a type that could not be resolved" on a screen,** ESLint usually just can't tell what a value is. Say what it is, as in `onclick={(e: MouseEvent) => …}` or `choose={(id: number) => …}`. `npm run check` also tells you if the label is wrong. Don't use `any`.
 - **If you see more results than you caused,** the file has old ones too. ESLint shows them all when there's a new one, but only yours needs fixing.
 - **If it says there are suppressions left,** you fixed an old one. Thank you! Run `scripts/dev.sh run npx eslint . --prune-suppressions` to take it off the list.
 - **Don't add anything to `eslint-suppressions.json`.** It's only for problems from before ESLint was added.

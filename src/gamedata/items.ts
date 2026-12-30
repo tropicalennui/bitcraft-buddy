@@ -1,5 +1,6 @@
 // Item names, tiers and rarities.
 import type { Item, ItemType } from '../shared/model.ts';
+import { fields, isWhole } from '../shared/unchecked.ts';
 import type { NameOf } from '../source/shape.ts';
 import type { Shelf } from './shelf.ts';
 import { createKept } from './download.ts';
@@ -19,10 +20,11 @@ export interface Catalogue {
 
 export function slim(rows: unknown): Record<string, Row> {
   if (!Array.isArray(rows) || !rows.length) throw new Error('Game data is empty');
-  return Object.fromEntries(rows.map((r) => {
-    if (!/^\d+$/.test(String(r?.id)) || typeof r.name !== 'string' || !Number.isInteger(r.tier) || typeof r.rarity !== 'string') throw new Error('Game data has an unexpected shape');
+  return Object.fromEntries(rows.map((row): [string, Row] => {
+    const { id, name, tier, rarity, compendium_entry: listed } = fields(row);
+    if (!/^\d+$/.test(String(id)) || typeof name !== 'string' || !isWhole(tier) || typeof rarity !== 'string') throw new Error('Game data has an unexpected shape');
     // The game's compendium leaves out internal items. Cargo isn't in it at all, so all of that is offered.
-    return [String(r.id), [r.name.trim(), r.tier, r.rarity, r.compendium_entry !== false && r.name.trim() !== '']];
+    return [String(id), [name.trim(), tier, rarity, listed !== false && name.trim() !== '']];
   }));
 }
 

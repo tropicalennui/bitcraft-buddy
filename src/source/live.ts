@@ -1,5 +1,6 @@
 // The relay's live connection, for things its simple lookups leave out.
 import type { Gear, LiveCraft, Stack } from '../shared/model.ts';
+import { isExact, isWhole, list } from '../shared/unchecked.ts';
 import type { NameOf } from './shape.ts';
 
 export type Row = Record<string, unknown>;
@@ -8,12 +9,14 @@ const TABLES = ['equipment_state', 'equipment_preset_state', 'passive_craft_stat
 /** Rows by table name. */
 export type Tables = Partial<Record<(typeof TABLES)[number], Row[]>>;
 interface Sent { table_name: string; updates: { inserts: string[] }[] }
+/** What the relay should send. Anything else fails while it's being read, and counts as a lost connection. */
+interface Message { IdentityToken?: unknown; InitialSubscription?: { database_update: { tables: Sent[] } } }
 /** Keeps answering until the returned function is called. */
 export type Listen = (region: number, queries: string[], answer: (tables: Tables) => void) => () => void;
 
 /** 64-bit numbers become text while parsing. As plain numbers they would be silently corrupted. */
 export const parseRow = (text: string): Row => JSON.parse(text, ((_key: string, value: unknown, context: { source?: string }) =>
-  typeof value === 'number' && Number.isInteger(value) && !Number.isSafeInteger(value) ? context.source : value) as (key: string, value: unknown) => unknown);
+  typeof value === 'number' && Number.isInteger(value) && !Number.isSafeInteger(value) ? context.source : value) as (key: string, value: unknown) => unknown) as Row;
 
 type Socket = Pick<WebSocket, 'send' | 'close' | 'onmessage' | 'onerror' | 'onclose'>;
 const connect = (url: string): Socket => new WebSocket(url, 'v1.json.spacetimedb');
@@ -62,12 +65,12 @@ export const createListen = (open = connect, host = 'wss://relay.bitcraftsync.ap
     mine.onmessage = (e) => {
       if (ws !== mine) return;
       try {
-        const message = JSON.parse(String(e.data));
+        const message = JSON.parse(String(e.data)) as Message;
         if (message.IdentityToken) {
           greeted = true;
           ask();
         } else if (message.InitialSubscription) {
-          const sent: Sent[] = message.InitialSubscription.database_update.tables, found: Tables = {};
+          const sent = message.InitialSubscription.database_update.tables, found: Tables = {};
           // Names come from our own list, never from the answer: one like "__proto__" would clash with JavaScript's own.
           for (const name of TABLES) {
             const parts = sent.filter((t) => t.table_name === name);
@@ -93,12 +96,13 @@ const PROFESSIONS = 14;
 function toGear(slots: unknown, nameOf: NameOf, professions = false): Stack[] {
   if (!Array.isArray(slots)) throw new Error('Live connection sent unexpected equipment');
   // Each slot is [item, [slot number, []]], and an item is [0, [id, amount, ...]] or [1, []] when empty.
-  return slots.flatMap(([item, slot]) => {
-    if (!Number.isInteger(slot?.[0])) throw new Error('Live connection sent unexpected equipment');
-    if (slot[0] >= PROFESSIONS !== professions) return [];
-    if (item?.[0] === 1) return [];
-    const [id, quantity] = item?.[1] ?? [];
-    if (item?.[0] !== 0 || !Number.isSafeInteger(id) || !Number.isSafeInteger(quantity)) throw new Error('Live connection sent unexpected equipment');
+  return slots.flatMap((entry) => {
+    const [item, slot] = list(entry), [at] = list(slot), [kind, stack] = list(item);
+    if (!isWhole(at)) throw new Error('Live connection sent unexpected equipment');
+    if (at >= PROFESSIONS !== professions) return [];
+    if (kind === 1) return [];
+    const [id, quantity] = list(stack);
+    if (kind !== 0 || !isExact(id) || !isExact(quantity)) throw new Error('Live connection sent unexpected equipment');
     return [{ type: 'Item' as const, id, name: nameOf('Item', id), quantity }];
   });
 }

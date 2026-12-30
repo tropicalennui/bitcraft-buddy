@@ -38,7 +38,7 @@
     <div class="pre">
       <h3>Equipment presets</h3>
       <div id="presets" role="group" aria-label="Equipment presets">
-        {#each gear as g, i (i)}
+        {#each gear.keys() as i (i)}
           <button aria-pressed={i === at} aria-label="Preset {i + 1}{i === worn ? ', wearing' : ''}" title={i === worn ? 'Wearing' : undefined} onclick={() => { picked = i; }}>{i + 1}{#if i === worn}<Icon name="tick" />{/if}</button>
         {/each}
       </div>

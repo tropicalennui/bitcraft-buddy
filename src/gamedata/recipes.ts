@@ -21,7 +21,7 @@ const CHEATING = 12345;
 const RARITIES = ['Default', 'Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic'];
 
 export function toBook({ items, cargo, lists, crafting, extraction, skills, stations, knowledge }: Tables): Book {
-  const listOf = new Map(items.filter((i) => i.item_list_id).map((i) => [`Item:${i.id}` as Key, Number(i.item_list_id)]));
+  const listOf = new Map(items.filter((i) => i.item_list_id).map((i): [Key, number] => [`Item:${Number(i.id)}`, Number(i.item_list_id)]));
   const chances = new Map(lists.map((l) => [Number(l.id), list<{ probability: number; items: Stack[] }>(l.possibilities)]));
   const skillName = new Map(skills.map((s) => [Number(s.id), String(s.name)]));
 
@@ -52,7 +52,7 @@ export function toBook({ items, cargo, lists, crafting, extraction, skills, stat
     return all;
   }
   /** Crafts often have a chance of a better rarity. Wanting the plain one, a better one is as good. */
-  const family = new Map(items.map((i) => [`Item:${i.id}` as Key, { name: `${i.name}|${i.tier}`, rank: RARITIES.indexOf(String(i.rarity)) }]));
+  const family = new Map(items.map((i): [Key, { name: string; rank: number }] => [`Item:${Number(i.id)}`, { name: `${String(i.name)}|${Number(i.tier)}`, rank: RARITIES.indexOf(String(i.rarity)) }]));
   function orBetter(gives: Map<Key, Yield>): Map<Key, Yield> {
     return new Map([...gives].map(([k, y]) => {
       const me = family.get(k);

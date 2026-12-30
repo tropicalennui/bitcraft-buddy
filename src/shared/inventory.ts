@@ -1,4 +1,5 @@
 import type { Claim, Group, Place, Stack } from './model.ts';
+import { fields } from './unchecked.ts';
 
 export type Order = 'none' | 'az' | 'za' | 'most' | 'least';
 /**
@@ -45,7 +46,8 @@ export function readPrefs(x: unknown): Prefs {
   if (Array.isArray(raw.claims)) {
     const claims = new Map<string, Claim>();
     for (const c of raw.claims) {
-      if (isId(c?.id) && typeof c.name === 'string' && c.name && c.name.length <= 100) claims.set(c.id, { id: c.id, name: c.name, region: isRegion(c.region) ? c.region : null });
+      const { id, name, region } = fields(c);
+      if (isId(id) && typeof name === 'string' && name && name.length <= 100) claims.set(id, { id, name, region: isRegion(region) ? region : null });
     }
     p.claims = [...claims.values()].slice(0, MOST_CLAIMS);
   }
