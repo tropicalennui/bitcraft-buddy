@@ -3,8 +3,11 @@ import type { Gear, LiveCraft, Stack } from '../shared/model.ts';
 import type { NameOf } from './shape.ts';
 
 export type Row = Record<string, unknown>;
+/** The only tables the app asks for. Anything else in an answer is ignored. */
+const TABLES = ['equipment_state', 'equipment_preset_state', 'passive_craft_state', 'knowledge_secondary_state'] as const;
 /** Rows by table name. */
-export type Tables = Record<string, Row[]>;
+export type Tables = Partial<Record<(typeof TABLES)[number], Row[]>>;
+interface Sent { table_name: string; updates: { inserts: string[] }[] }
 /** Keeps answering until the returned function is called. */
 export type Listen = (region: number, queries: string[], answer: (tables: Tables) => void) => () => void;
 
@@ -64,9 +67,11 @@ export const createListen = (open = connect, host = 'wss://relay.bitcraftsync.ap
           greeted = true;
           ask();
         } else if (message.InitialSubscription) {
-          const found: Tables = {};
-          for (const t of message.InitialSubscription.database_update.tables) {
-            (found[t.table_name] ??= []).push(...t.updates.flatMap((u: { inserts: string[] }) => u.inserts.map(parseRow)));
+          const sent: Sent[] = message.InitialSubscription.database_update.tables, found: Tables = {};
+          // Names come from our own list, never from the answer: one like "__proto__" would clash with JavaScript's own.
+          for (const name of TABLES) {
+            const parts = sent.filter((t) => t.table_name === name);
+            if (parts.length) found[name] = parts.flatMap((t) => t.updates.flatMap((u) => u.inserts.map(parseRow)));
           }
           clearTimeout(waiting);
           failures = 0;
