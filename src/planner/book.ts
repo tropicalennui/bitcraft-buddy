@@ -4,12 +4,14 @@ import type { ItemType } from '../shared/model.ts';
 export type Key = `${ItemType}:${number}`;
 
 /** `average` is for one craft. When it isn't `sure`, the result is random. */
+export interface Given { average: number; sure: boolean }
+
 export interface Recipe {
   id: number; skill: string; level: number;
   /** The skill that improves by doing it, or empty. Crafts that run by themselves never improve one. */
   trains: string;
   uses: [Key, number][];
-  gives: Record<Key, { average: number; sure: boolean }>;
+  gives: Record<Key, Given>;
   /** The kind of station it's made at, like `Kiln`, or `tier 2 Kiln` when a basic one won't do. */
   station?: string;
   /** How long one takes, for crafts that run by themselves. */
@@ -77,8 +79,8 @@ export function simplest(book: Book, able = ANYONE): { effort: Map<Key, number>;
       if (u === k) return true;
       if (seen.has(u)) continue;
       seen.add(u);
-      const id = recipe.get(u);
-      if (id !== undefined) next.push(...book.recipes[id].uses.map(([v]) => v));
+      const made = book.recipes[recipe.get(u) ?? -1];
+      if (made) next.push(...made.uses.map(([v]) => v));
     }
     return false;
   }
@@ -95,9 +97,9 @@ export function simplest(book: Book, able = ANYONE): { effort: Map<Key, number>;
     for (const r of usable) {
       const total = effortOf(r, effort, able);
       if (total === Infinity) continue;
-      for (const k of Object.keys(r.gives) as Key[]) {
+      for (const [k, { average }] of Object.entries(r.gives) as [Key, Given][]) {
         if (book.sources[k]?.main) continue;
-        const now = total / r.gives[k].average;
+        const now = total / average;
         if (!isBetter(r, k, now)) continue;
         effort.set(k, now);
         recipe.set(k, r.id);

@@ -1,5 +1,5 @@
 import type { Goal } from '../shared/model.ts';
-import { ANYONE, effortOf, rankOf, simplest, type Book, type Key, type Recipe } from './book.ts';
+import { ANYONE, effortOf, rankOf, simplest, type Book, type Given, type Key, type Recipe } from './book.ts';
 
 /** Somewhere you keep things. Nothing needs collecting from what's already on you. */
 export interface Pile { place: string; onYou: boolean; has: Map<Key, number> }
@@ -35,6 +35,9 @@ type Unshared<T> = T extends unknown ? Omit<T, 'shares'> : never;
 const TINY = 1e-9;
 const NO_SKILL = { skill: '', level: 0, trains: '' };
 
+/** How much of something one craft makes. Only for recipes from `waysOf`, which leaves out any that don't make it. */
+export const givenBy = (r: Recipe, k: Key): Given => r.gives[k]!;
+
 /** Works out every step towards all the goals, in priority order. Each thing you own is only promised once. */
 export function createPlanner(book: Book, able = ANYONE) {
   const { effort, recipe: best } = simplest(book, able);
@@ -44,8 +47,11 @@ export function createPlanner(book: Book, able = ANYONE) {
     let found = ways.get(k);
     if (!found) {
       const rank = (r: Recipe) => (best.get(k) === r.id ? -1 : rankOf(r, able));
-      const cost = (r: Recipe) => Math.min(Number.MAX_VALUE, effortOf(r, effort, able) / r.gives[k].average);
-      found = (book.makes[k] ?? []).map((id) => book.recipes[id]).sort((a, b) => rank(a) - rank(b) || cost(a) - cost(b) || a.id - b.id);
+      const cost = (r: Recipe) => Math.min(Number.MAX_VALUE, effortOf(r, effort, able) / givenBy(r, k).average);
+      found = (book.makes[k] ?? []).flatMap((id) => {
+        const r = book.recipes[id];
+        return r?.gives[k] ? [r] : [];
+      }).sort((a, b) => rank(a) - rank(b) || cost(a) - cost(b) || a.id - b.id);
       ways.set(k, found);
     }
     return found;
@@ -102,7 +108,7 @@ export function createPlanner(book: Book, able = ANYONE) {
     /** The recipe to use, or null to gather it. The same item gets the same recipe, unless that would go round in a circle. */
     function choose(k: Key, quantity: number, path: Set<Key>): Recipe | null {
       const open = (r: Recipe) => r.uses.every(([u]) => !path.has(u));
-      const crafts = (r: Recipe) => Math.ceil(quantity / r.gives[k].average - TINY);
+      const crafts = (r: Recipe) => Math.ceil(quantity / givenBy(r, k).average - TINY);
       const ways = waysOf(k).filter(open), mine = ways.find((r) => r.id === saved[k] && !r.never);
       if (mine && (!mine.unpacks || mine.uses.every(([u, n]) => left(u) >= n * crafts(mine)))) return mine;
       const before = chosen.get(k);
@@ -149,7 +155,7 @@ export function createPlanner(book: Book, able = ANYONE) {
       }
       chosen.set(k, recipe);
       const first = steps.length, borrowed = lent.length;
-      const { average } = recipe.gives[k], crafts = Math.ceil(rest / average - TINY), stage = make(k, crafts, recipe, path);
+      const { average } = givenBy(recipe, k), crafts = Math.ceil(rest / average - TINY), stage = make(k, crafts, recipe, path);
       const extra = Math.floor(crafts * average + TINY) - rest;
       const mine = steps.slice(first).map((step) => ({ step, quantity: step.quantity, uses: usesOf(step) }));
       if (extra > 0) spare.set(k, [...(spare.get(k) ?? []), { stage, left: extra, behind: oneCraft([...mine, ...lent.slice(borrowed)], crafts), goals: new Set([goal]) }]);
@@ -173,7 +179,7 @@ export function createPlanner(book: Book, able = ANYONE) {
         collect(u, got.collect);
         gather(u, stage - 1, got.gather);
       }
-      const { average, sure } = recipe.gives[k];
+      const { average, sure } = givenBy(recipe, k);
       add({
         kind: 'make', stage, key: k, quantity: Math.floor(crafts * average + TINY), skill: recipe.skill, level: recipe.level, trains: recipe.trains,
         uses: recipe.uses.map(([u, n]) => [u, n * crafts]), about: !sure, recipe: recipe.id,
@@ -194,18 +200,21 @@ export function createPlanner(book: Book, able = ANYONE) {
   return { plan, waysOf };
 }
 
+/** Adds up two lists of the same ingredients, in the same order. */
+const plus = (a: Share['uses'], b: Share['uses']) => a.map(([k, n], i): [Key, number] => [k, n + (b[i]?.[1] ?? 0)]);
+
 type Amount = Pick<Share, 'quantity' | 'uses'>;
 /** Never more than the whole step. */
 const sum = (step: Step, a: Amount, b: Amount): Amount => ({
   quantity: Math.min(step.quantity, a.quantity + b.quantity),
-  uses: a.uses.map(([k, n], i) => [k, Math.min(step.kind === 'make' ? step.uses[i][1] : Infinity, n + b.uses[i][1])]),
+  uses: plus(a.uses, b.uses).map(([k, n], i) => [k, Math.min((step.kind === 'make' ? step.uses[i]?.[1] : undefined) ?? Infinity, n)]),
 });
 
 function join(some: Share[], more: Share[]): Share[] {
   const all = new Map(some.map((s) => [s.goal, s]));
   for (const s of more) {
     const old = all.get(s.goal);
-    all.set(s.goal, old ? { ...old, quantity: old.quantity + s.quantity, uses: old.uses.map(([k, n], i) => [k, n + s.uses[i][1]]) } : s);
+    all.set(s.goal, old ? { ...old, quantity: old.quantity + s.quantity, uses: plus(old.uses, s.uses) } : s);
   }
   return [...all.values()];
 }
@@ -224,7 +233,7 @@ function addTo(old: Step, s: Step): void {
     old.queued ||= s.queued;
   }
   if (old.kind === 'finish' && s.kind === 'finish') old.done = Math.min(old.done, s.done);
-  if (old.kind === 'make' && s.kind === 'make') old.uses = old.uses.map(([k, n], i) => [k, n + s.uses[i][1]]);
+  if (old.kind === 'make' && s.kind === 'make') old.uses = plus(old.uses, s.uses);
 }
 
 /** The same step for several goals becomes one. */

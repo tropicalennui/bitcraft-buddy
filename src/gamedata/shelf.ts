@@ -16,7 +16,7 @@ export const browserShelf = (): Shelf => ({
     return found ? found.text() : null;
   },
   async write(name, text) {
-    const cache = await caches.open(CACHE), kind = path(name.split('-')[0]).replace('.json', '-');
+    const cache = await caches.open(CACHE), [kept = name] = name.split('-'), kind = path(kept).replace('.json', '-');
     for (const old of await cache.keys()) if (new URL(old.url).pathname.startsWith(kind)) await cache.delete(old);
     await cache.put(path(name), new Response(text, { headers: { 'content-type': 'application/json' } }));
   },

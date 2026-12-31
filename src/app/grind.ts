@@ -1,6 +1,6 @@
 import type { Catalogue } from '../gamedata/items.ts';
-import type { Book, Key, Recipe } from '../planner/book.ts';
-import { createPlanner, type Coming, type Step } from '../planner/plan.ts';
+import type { Book, Given, Key, Recipe } from '../planner/book.ts';
+import { createPlanner, givenBy, type Coming, type Step } from '../planner/plan.ts';
 import { counted, placeLabel, type Prefs } from '../shared/inventory.ts';
 import type { Chosen, Craft, Goal, Item, ItemType, Live, Snapshot, StepNow, Way } from '../shared/model.ts';
 
@@ -8,7 +8,7 @@ import type { Chosen, Craft, Goal, Item, ItemType, Live, Snapshot, StepNow, Way 
 function comingFrom(c: Craft, book: Book, live: Live | null): Coming[] {
   const recipe = book.recipes[c.recipe], now = live?.crafts[c.id];
   const gives: Pick<Coming, 'key' | 'quantity' | 'about'>[] = recipe
-    ? (Object.entries(recipe.gives) as [Key, { average: number; sure: boolean }][]).map(([key, g]) => ({ key, quantity: Math.floor(g.average * c.count + 1e-9), about: !g.sure }))
+    ? (Object.entries(recipe.gives) as [Key, Given][]).map(([key, g]) => ({ key, quantity: Math.floor(g.average * c.count + 1e-9), about: !g.sure }))
     : c.gives.map((i) => ({ key: `${i.type}:${i.id}`, quantity: i.quantity, about: false }));
   const state = c.finished || now?.state === 'done' ? 'ready' : c.passive ? 'wait' : 'started';
   const until = now?.state === 'going' && recipe?.seconds ? now.at + recipe.seconds * 1000 : null;
@@ -73,11 +73,12 @@ export function createGrind(items: () => Promise<Catalogue>, book: () => Promise
       const { recipes } = ready, me = maker(), planner = plannerFor(me);
       const named = (uses: [Key, number][]) => uses.map(([k, quantity]) => ({ name: describe(k).name, quantity }));
       return steps.map((s): StepNow => {
+        const recipe = s.kind === 'make' ? recipes.recipes[s.recipe] : undefined;
         return {
           stage: s.stage, kind: s.kind === 'finish' ? 'make' : s.kind, item: describe(s.key), quantity: s.quantity, trains: s.trains,
-          needs: lacking(s.skill, s.level, s.kind === 'make' ? recipes.recipes[s.recipe].learn : [], me),
+          needs: lacking(s.skill, s.level, recipe?.learn ?? [], me),
           from: 'from' in s ? s.from : null,
-          station: s.kind === 'make' ? recipes.recipes[s.recipe].station ?? null : null,
+          station: recipe?.station ?? null,
           uses: s.kind === 'make' ? named(s.uses) : [], shares: s.shares.map((o) => ({ ...o, uses: named(o.uses) })),
           about: 'about' in s && s.about,
           until: s.kind === 'wait' ? s.until : null, queued: s.kind === 'wait' && s.queued, done: s.kind === 'finish' ? s.done : null,
@@ -97,7 +98,7 @@ export function createGrind(items: () => Promise<Catalogue>, book: () => Promise
           extras.length > 0 && `Also makes ${extras.slice(0, 3).map((g) => called(describe(g))).join(', ')}`,
         ].filter(Boolean).join('. ');
         return {
-          id: r.id, needs: lacking(r.skill, r.level, r.learn, me), makes: r.gives[k].average, about: !r.gives[k].sure, also,
+          id: r.id, needs: lacking(r.skill, r.level, r.learn, me), makes: givenBy(r, k).average, about: !givenBy(r, k).sure, also,
           uses: r.uses.map(([u, quantity]) => ({ name: called(describe(u)), quantity, have: owned && (owned.get(u) ?? 0) })),
           ready: r.uses.every(([u, n]) => (owned?.get(u) ?? 0) >= n),
         };

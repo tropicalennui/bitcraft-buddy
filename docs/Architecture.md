@@ -298,7 +298,7 @@ Recipes and items are too big for that, so they're in the browser's cache, as `c
 
 **The screens don't have tests.** `npm run check` finds some mistakes in them, but you have to look at the rest yourself: a wide and a narrow window, bigger text, and only the keyboard. The [style guide](Style.md) says what to look for.
 
-**`npm run check` looks for mistakes without running the code.** svelte-check finds things that don't fit together. Then ESLint checks the code, screens, styles and tools for likely mistakes, and for functions with a complexity over 15.
+**`npm run check` looks for mistakes without running the code.** svelte-check finds things that don't fit together, and code nothing uses. It runs again without the tests, with `tsconfig.app.json`, to find where the app takes something out of a list that might be empty. Then ESLint checks the code, screens, styles and tools for likely mistakes, and for functions with a complexity over 15.
 
 - Its rules are in `eslint.config.js`, with the reason beside each one we changed
 - `eslint-suppressions.json` was for problems from before ESLint was added. They're all fixed, so it's empty and should stay that way

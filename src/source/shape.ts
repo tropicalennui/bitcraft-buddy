@@ -67,26 +67,26 @@ export function toPersonalPlaces(x: unknown, nameOf: NameOf): Pick<Snapshot, 'pl
   const body = obj(x, 'inventory');
   const player = toPlayer(body.player);
   const places: Place[] = [];
-  const kit: Record<string, Stack[]> = { wallet: [], toolbelt: [] };
+  const kit: Pick<Snapshot, 'wallet' | 'toolbelt'> = { wallet: [], toolbelt: [] };
   for (const raw of list(body.inventories, 'inventory list')) {
     const inv = obj(raw, 'inventory');
     const category = text(inv.category, 'inventory category');
     // These belong to the profile. They never count as ingredients.
-    if (Object.hasOwn(kit, category)) {
+    if (category === 'wallet' || category === 'toolbelt') {
       kit[category] = toItems(inv.items, nameOf);
       continue;
     }
     let name = text(inv.name, 'inventory name');
     let region = player.region;
-    const bank = /^(.*) \((\d+)\)$/.exec(name);
-    if (category === 'bank' && bank) [name, region] = [bank[1], Number(bank[2])];
+    const [, bank, bankRegion] = /^(.*) \((\d+)\)$/.exec(name) ?? [];
+    if (category === 'bank' && bank !== undefined) [name, region] = [bank, Number(bankRegion)];
     const mine = `${player.name}'s `;
     if (name.startsWith(mine) && name.length > mine.length) name = name.slice(mine.length);
     places.push({ id: entityId(inv.entity_id), group: GROUP_OF[category] ?? 'ride', name, region, items: toItems(inv.items, nameOf) });
   }
   // Every player has pockets, even empty ones. Without them the answer isn't complete.
   if (!places.some((p) => p.group === 'you')) throw new Error('Relay sent an inventory without pockets');
-  return { player, places, wallet: kit.wallet, toolbelt: kit.toolbelt };
+  return { player, places, ...kit };
 }
 
 export function toHousePlaces(x: unknown, nameOf: NameOf): Place[] {
@@ -102,17 +102,19 @@ export function toHousePlaces(x: unknown, nameOf: NameOf): Place[] {
   });
 }
 
-export const toClaims = (x: unknown): Claim[] => list(x, 'claim list').map((raw) => {
-  const c = obj(raw, 'claim');
+function toClaim(x: unknown): Claim {
+  const c = obj(x, 'claim');
   return { id: entityId(c.entity_id), name: text(c.name, 'claim name'), region: Number.isInteger(c.region) ? (c.region as number) : null };
-});
+}
+
+export const toClaims = (x: unknown): Claim[] => list(x, 'claim list').map(toClaim);
 
 /** Leaves out the game's own places, such as caves. They have no storage, so there's nothing to follow. */
 export const toPlayerClaims = (x: unknown): Claim[] => toClaims(list(x, 'claim list').filter((c) => (c as { neutral?: unknown } | null)?.neutral !== true));
 
 export function toClaimPlaces(x: unknown, nameOf: NameOf): Place[] {
   const body = obj(x, 'claim storage');
-  const [claim] = toClaims([body.claim]);
+  const claim = toClaim(body.claim);
   return list(body.dimensions, 'claim storage list').flatMap((d) => list(obj(d, 'claim storage').buildings, 'claim storage list').map((raw) => {
     const b = obj(raw, 'claim storage');
     const nickname = typeof b.nickname === 'string' && b.nickname ? b.nickname : null;

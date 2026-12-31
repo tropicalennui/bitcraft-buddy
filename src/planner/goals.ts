@@ -52,7 +52,7 @@ export const removeGoal = (goals: Goal[], key: Key): Goal[] => goals.filter((g) 
 
 /** Swaps a goal with the one above or below. At the end of the list, nothing changes. */
 export function moveGoal(goals: Goal[], key: Key, by: -1 | 1): Goal[] {
-  const from = goals.findIndex((g) => same(g, key)), to = from + by;
-  if (from < 0 || to < 0 || to >= goals.length) return goals;
-  return goals.map((g, i) => (i === from ? goals[to] : i === to ? goals[from] : g));
+  const from = goals.findIndex((g) => same(g, key)), goal = goals[from], other = goals[from + by];
+  if (!goal || !other) return goals;
+  return goals.map((g) => (g === goal ? other : g === other ? goal : g));
 }

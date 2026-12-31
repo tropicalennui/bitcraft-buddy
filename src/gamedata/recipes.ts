@@ -18,12 +18,14 @@ type Open = ReturnType<typeof createOpener>;
 const namesOf = (rows: Row[]): Names => new Map(rows.map((r) => [Number(r.id), String(r.name)]));
 
 function needs(r: Row, skillName: Names): [string, number] {
-  const [first] = list<{ skill_id: number; level: number }>(r.level_requirements), name = skillName.get(first?.skill_id) ?? '';
-  return first && name !== 'ANY' ? [name, first.level] : ['', 0];
+  const [first] = list<{ skill_id: number; level: number }>(r.level_requirements);
+  if (!first) return ['', 0];
+  const name = skillName.get(first.skill_id) ?? '';
+  return name === 'ANY' ? ['', 0] : [name, first.level];
 }
 
 function trainsOf(r: Row, skillName: Names): string {
-  const [first] = list<{ skill_id: number; quantity: number }>(r.experience_per_progress), name = first?.quantity > 0 ? skillName.get(first.skill_id) : '';
+  const [first] = list<{ skill_id: number; quantity: number }>(r.experience_per_progress), name = first && first.quantity > 0 ? skillName.get(first.skill_id) : '';
   return r.is_passive === true || !name || name === 'ANY' ? '' : name;
 }
 

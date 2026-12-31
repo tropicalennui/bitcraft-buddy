@@ -14,7 +14,7 @@
   let search = 0;
 
   const hint = $derived.by(() => {
-    const name = found.length === 1 ? found[0].name : '';
+    const name = found.length === 1 ? found[0]?.name ?? '' : '';
     return typed && name.length > typed.length && name.toLowerCase().startsWith(typed.toLowerCase()) ? name.slice(typed.length) : '';
   });
   const about = (p: Player) => [
@@ -52,19 +52,19 @@
     }
   }
   function keys(e: KeyboardEvent) {
-    const n = found.length;
-    if (!n) return;
+    const n = found.length, [first] = found, player = found[at];
+    if (!first) return;
     if (e.key === 'ArrowRight' && hint && box.selectionStart === typed.length) {
       e.preventDefault();
-      typed = found[0].name;
+      typed = first.name;
       at = 0;
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       at = e.key === 'ArrowDown' ? (at + 1) % n : (at < 1 ? n : at) - 1;
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (at < 0) at = 0;
-      else choose(found[at]);
+      if (player) choose(player);
+      else at = 0;
     } else if (e.key === 'Escape') found = [];
   }
   let hidden = $state(false);
