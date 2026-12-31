@@ -61,6 +61,16 @@
     open = false;
     picked(item);
   }
+  /** Fills in the rest of the highlighted name. */
+  function complete() {
+    const item = found[at];
+    if (!item) return;
+    stop();
+    chosen = item;
+    typed = item.name;
+    found = found.filter((i) => i.name.toLowerCase().includes(typed.toLowerCase()));
+    at = found.indexOf(item);
+  }
   /** Moves on to the first of the new ones. */
   function showMore() {
     at = found.length;
@@ -68,16 +78,14 @@
   }
   function keys(e: KeyboardEvent) {
     if (!open) return;
+    const item = found[at];
     if (e.key === 'Escape') { e.stopPropagation(); open = false; }
-    else if (e.key === 'ArrowRight' && hint && box.selectionStart === typed.length) {
+    else if (e.key === 'ArrowRight' && hint && box.selectionStart === typed.length) { e.preventDefault(); complete(); }
+    else if (e.key === 'Enter' && (item || more)) {
       e.preventDefault();
-      stop();
-      const item = chosen = found[at];
-      typed = item.name;
-      found = found.filter((i) => i.name.toLowerCase().includes(typed.toLowerCase()));
-      at = found.indexOf(item);
-    } else if (e.key === 'Enter' && found[at]) { e.preventDefault(); choose(found[at]); }
-    else if (e.key === 'Enter' && more) { e.preventDefault(); showMore(); }
+      if (item) choose(item);
+      else showMore();
+    }
     else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && rows) {
       e.preventDefault();
       chosen = null;

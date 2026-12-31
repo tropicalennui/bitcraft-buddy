@@ -21,7 +21,7 @@ function expected(picks: { share: number; gives: Gives }[]): Gives {
       average += p.share * (p.gives.get(k)?.average ?? 0);
       chance += p.share * (p.gives.get(k)?.chance ?? 0);
     }
-    const first = picks[0].gives.get(k);
+    const first = picks[0]?.gives.get(k);
     const sure = !!first?.sure && picks.every((p) => p.gives.get(k)?.sure && p.gives.get(k)!.average === first.average);
     all.set(k, { average, chance, sure });
   }

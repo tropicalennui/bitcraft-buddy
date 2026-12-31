@@ -185,6 +185,13 @@ test("a goal that uses another's leftovers needs the steps behind them too", () 
   assert.deepEqual(deep.map(([line, shares]) => [line, '8' in (shares as object)]), [['1 gather 1 x1', true], ['2 make 2 x6', true], ['3 make 3 x2', true], ['4 make 4 x10', true], ['5 make 8 x1', true]]);
 });
 
+test('a goal never needs more of the ingredients than the whole step uses', () => {
+  // Fibre takes a bucket and a log, and both are leftovers that go back to the same six logs.
+  const book = bookOf([...usual, recipe(9, [[8, 1]], [[4, 1], [2, 1]])]);
+  const logs = createPlanner(book).plan([goal(2, 1), goal(4, 1), goal(8, 1)], []).find((step) => step.key === k(2) && step.kind === 'make')!;
+  assert.deepEqual([logs.quantity, logs.shares.map((o) => [o.goal, o.quantity, o.uses])], [6, [2, 4, 8].map((id) => [k(id), 6, [[k(1), 1]]])]);
+});
+
 test('joined steps keep the least certain of what each one says', () => {
   const join = (state: Coming['state'], ...some: Partial<Coming>[]) => {
     const [step, ...rest] = createPlanner(bookOf(usual)).plan([goal(3, some.length)], [], some.map((s) => coming(state, 3, 1, s)));
@@ -203,4 +210,12 @@ test('joined crafts add up what they use', () => {
   const make = createPlanner(bookOf(usual)).plan([goal(10, 1), goal(4, 1)], [pile('you', [[2, 90]])]).find((s) => s.kind === 'make' && s.key === k(3));
   assert.ok(make?.kind === 'make');
   assert.deepEqual([make.quantity, make.uses], [5, [[k(2), 15]]]);
+});
+
+test('a recipe that is missing, or does not make what it is listed for, is left out', () => {
+  const book = bookOf(usual);
+  book.makes[k(4)] = [99, 1, 3];
+  assert.deepEqual(createPlanner(book).waysOf(k(4)).map((r) => r.id), [3]);
+  book.makes[k(4)] = [99];
+  assert.deepEqual(run(book, [goal(4, 1)]), ['1 gather 4 x1']);
 });

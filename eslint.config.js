@@ -21,8 +21,8 @@ export default defineConfig([
   { files: ['**/*.svelte'], extends: [svelte.configs.recommended] },
   { files: ['**/*.css'], plugins: { css }, language: 'css/css', extends: ['css/recommended'] },
 
-  // How to read each kind of file
-  { files: code, languageOptions: { parserOptions: { projectService: true, extraFileExtensions: ['.svelte'] } } },
+  // How to read each kind of file. The first settings that include a file are used, so the second is only for the tests
+  { files: code, languageOptions: { parserOptions: { project: ['./tsconfig.app.json', './tsconfig.json'], tsconfigRootDir: import.meta.dirname, extraFileExtensions: ['.svelte'] } } },
   { files: ['**/*.svelte'], languageOptions: { parserOptions: { parser: ts.parser } } },
   // Plain JavaScript has no types, so the rules that need them can't run
   { files: ['**/*.{js,mjs}'], extends: [ts.configs.disableTypeChecked], languageOptions: { globals: nodeNames } },

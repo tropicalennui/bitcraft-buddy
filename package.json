@@ -10,7 +10,7 @@
   "scripts": {
     "build": "vite build",
     "start": "node src/server/main.ts",
-    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && eslint .",
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && svelte-check --tsconfig ./tsconfig.app.json --fail-on-warnings && eslint .",
     "test": "node --test",
     "audit:packages": "npm audit && node tools/check-signatures.mjs"
   },

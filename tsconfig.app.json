@@ -1,0 +1,7 @@
+{
+  // Everything except the tests. Here, a list might be empty, so what comes out of one has to be checked before it is used.
+  // The tests skip that, because a test that finds an empty list just fails.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noUncheckedIndexedAccess": true },
+  "exclude": ["**/*.test.ts"]
+}

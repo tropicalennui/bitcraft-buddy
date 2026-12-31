@@ -12,6 +12,7 @@
 
   const worn = $derived(gear ? Math.max(0, gear.findIndex((g) => g.wearing)) : 0);
   const at = $derived(picked !== null && gear && picked < gear.length ? picked : worn);
+  const items = $derived(gear?.[at]?.items ?? []);
 
   // Runs only while the profile is open, because asking makes the relay keep track of where you are.
   $effect(() => every(loadLocation, (fresh) => {
@@ -43,7 +44,7 @@
         {/each}
       </div>
     </div>
-    {#if gear[at].items.length}<Cells items={gear[at].items} plain />{:else}<p>Nothing in this one.</p>{/if}
+    {#if items.length}<Cells {items} plain />{:else}<p>Nothing in this one.</p>{/if}
   </div>
 {/if}
 {#if professions.length}<div class="part"><h3>Professions</h3><Cells items={professions} plain /></div>{/if}
