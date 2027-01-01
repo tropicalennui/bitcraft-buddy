@@ -186,7 +186,7 @@ They come from the community [BitCraft_GameData](https://github.com/BitCraftTool
 | Kept as | Made from | In |
 | --- | --- | --- |
 | Items: names, tiers and rarities | `item_desc`, `cargo_desc` | `src/gamedata/items.ts` |
-| Recipes, and where things are gathered | Those two, and `crafting_recipe_desc`, `extraction_recipe_desc`, `item_list_desc`, `skill_desc`, `building_type_desc`, `secondary_knowledge_desc` | `src/gamedata/recipes.ts` |
+| Recipes, and where things are gathered | Those two, and `crafting_recipe_desc`, `extraction_recipe_desc`, `resource_desc`, `item_list_desc`, `skill_desc`, `building_type_desc`, `secondary_knowledge_desc` | `src/gamedata/recipes.ts` |
 
 Some things in there are easy to trip over:
 
@@ -194,6 +194,7 @@ Some things in there are easy to trip over:
 - **Better rarities:** a craft that might give a better one counts it as the plain one too.
 - **Repairs** use up the item they make, so they're left out.
 - **The developers' own recipes** need something players can't learn. They're only used when there's no other way, and never offered as a choice.
+- **Bait and chum** aren't part of catching a fish. The game has one place that turns into another when it's baited, so we follow that back. Trophy fish in pods take several rounds of chum, so nothing is said about those.
 - **Planting isn't a recipe,** so farmed plants only have the developers' own.
 
 ### After a game update
@@ -202,17 +203,17 @@ The data is fixed to one version, so a game update changes nothing until we move
 
 1. Change `COMMIT` in `src/gamedata/download.ts` to a newer commit from that project. Every browser then downloads the new version.
 2. Run the tests, then open the app. If the shape of the items has changed, it refuses the download instead of guessing. Recipes aren't checked as closely, so look at a few on Grind.
-3. If you also changed what we keep, raise the number in `recipes-6` in `src/gamedata/recipes.ts`. The items don't have a number yet, so add one to their name in `items.ts`.
+3. If you also changed what we keep, raise the number in `recipes-7` in `src/gamedata/recipes.ts`. The items don't have a number yet, so add one to their name in `items.ts`.
 
 ## How it plans
 
 The planner takes your To Do list, what you own, what's under way and the recipes, and gives back the steps. It's in `src/planner/plan.ts`, and `src/app/grind.ts` prepares what goes in and adds the names afterwards.
 
 1. **Take the goals in order.** The top one gets first pick of what you own.
-2. **Use what's there.** What's on you comes first, then the biggest pile, so there are fewer places to visit. Each thing is only promised once, so two crafts can't count on the same 50 planks. What finished goals made stays aside until they're removed.
+2. **Use what's there.** What's on you comes first, including in your cart, raft or mount, wherever it is. Then comes the biggest pile, so there are fewer places to visit. Each thing is only promised once, so two crafts can't count on the same 50 planks. What finished goals made stays aside until they're removed.
 3. **Use what's on its way.** Ready to collect first, then what finishes soonest, then what you still have to work on.
 4. **Use what's left over** from crafts already in the plan.
-5. **Make or gather the rest,** in whole crafts, and do the same for each ingredient.
+5. **Make or gather the rest,** in whole crafts, and do the same for each ingredient. Bait and chum count as an ingredient of the fish, but only enough for one school. How many schools it takes is down to luck.
 6. **Join steps** that are the same for several goals, and sort them into stages.
 
 Places you've told it not to count, in Settings, are left out from the start.
@@ -248,9 +249,22 @@ Everything in a stage can be done before the next one starts.
 
 - **Collect** and **Wait** are always in stage 1, because nothing has to happen before them. So is a craft you've started but still have to work on.
 - **Make** goes in the stage after its last ingredient is ready.
-- **Gather** goes in the stage just before the craft that needs it.
+- **Gather** goes in the stage just before the craft that needs it. When several crafts need the same thing, it's all gathered in the first of those stages.
+- Fish that need **bait or chum** go in the stage after it's ready.
 
 Within a stage, what's under way comes first, then gathering, collecting one place at a time, and making.
+
+### What each step says
+
+Underneath, there are only four kinds of step: gather, make, collect and wait. They decide the colour, icon, order and filter. What you read is a more exact word, from a fixed list in `src/shared/model.ts`. `src/gamedata/words.ts` picks it, so a new word in the game never shows up by itself.
+
+| Kind | Says |
+| --- | --- |
+| Gather | Chop, Mine, Dig, Fish or Catch, when that's the game's word for it. Hunt for animals, Buy for things from merchants, and Gather for everything else |
+| Make, by hand | Cook at a Cooking Station, Unpack for packages, and Craft for everything else |
+| Make, in a station that runs by itself | One word for each station, like Smelt for a Smelter. One we don't know says Craft |
+| Collect | Collect for something you started, and Fetch for storage |
+| Wait | Wait |
 
 ### Filtering
 

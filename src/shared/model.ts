@@ -41,15 +41,22 @@ export interface Location {
   north: number | null; east: number | null; movedAt: number | null;
 }
 
+/** What a line of Grind tells you to do. */
+export type Word =
+  | 'Chop' | 'Mine' | 'Dig' | 'Fish' | 'Catch' | 'Hunt' | 'Buy' | 'Gather'
+  | 'Craft' | 'Cook' | 'Unpack' | 'Smelt' | 'Bake' | 'Fire' | 'Weave' | 'Tan' | 'Breed' | 'Grow' | 'Brew' | 'Fertilise' | 'Smoke'
+  | 'Fetch' | 'Collect' | 'Wait';
+
 /**
- * One line of Grind. `needs` is what you're missing, like "Carpentry 20" or something to learn. `trains` is the skill that improves by doing it, or empty. `done` is only for a craft you've already started.
+ * One line of Grind. `kind` is the group it's in, and `word` is what it says. `first` is what to do to each place before gathering there, or null. `needs` is what you're missing, like "Carpentry 20" or something to learn. `trains` is the skill that improves by doing it, or empty. `done` is only for a craft you've already started.
  * `until` is when a wait ends, in milliseconds, or null when that isn't known.
  * `shares` is how much of it each goal needs, by keys like `Item:5`.
  * `recipe` is the one used by a craft you haven't started, and `choice` is whether there are others.
  */
 export interface StepNow {
-  stage: number; kind: 'gather' | 'collect' | 'make' | 'wait'; item: Item; quantity: number;
+  stage: number; kind: 'gather' | 'collect' | 'make' | 'wait'; word: Word; item: Item; quantity: number;
   trains: string; needs: string[]; from: string | null; station: string | null; uses: { name: string; quantity: number }[]; about: boolean;
+  first: { how: string; place: string; uses: { name: string; quantity: number }[] } | null;
   until: number | null; queued: boolean; done: number | null; recipe: number | null; choice: boolean;
   shares: { goal: string; quantity: number; uses: { name: string; quantity: number }[] }[];
 }

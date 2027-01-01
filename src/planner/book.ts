@@ -1,4 +1,4 @@
-import type { ItemType } from '../shared/model.ts';
+import type { ItemType, Word } from '../shared/model.ts';
 
 /** An item or cargo, like `Item:5`. The two have separate numbers. */
 export type Key = `${ItemType}:${number}`;
@@ -7,7 +7,7 @@ export type Key = `${ItemType}:${number}`;
 export interface Given { average: number; sure: boolean }
 
 export interface Recipe {
-  id: number; skill: string; level: number;
+  id: number; word: Word; skill: string; level: number;
   /** The skill that improves by doing it, or empty. Crafts that run by themselves never improve one. */
   trains: string;
   uses: [Key, number][];
@@ -24,8 +24,11 @@ export interface Recipe {
   never?: boolean;
 }
 
+/** What has to be done to each place before gathering there, such as baiting a school of fish. */
+export interface First { how: 'bait' | 'chum'; place: 'school' | 'spot'; uses: [Key, number][] }
+
 /** Gathering. `main` means it's what that place is for, and not a lucky extra. `average` is for one swing, or 0 when it isn't known. `trains` is the skill that improves. */
-export interface Source { skill: string; level: number; trains: string; main: boolean; average: number }
+export interface Source { word: Word; skill: string; level: number; trains: string; main: boolean; average: number; first?: First }
 
 export interface Book {
   recipes: Record<number, Recipe>;

@@ -4,7 +4,7 @@ import { choices, isFiltered, narrow, noFilter, tidy } from './filter.ts';
 import type { GoalNow, StepNow } from './model.ts';
 
 const step = (kind: StepNow['kind'], name: string, trains: string, needed: Record<string, number>): StepNow => ({
-  stage: 1, kind, item: { type: 'Item', id: 1, name, tier: 1, rarity: 'Common' }, quantity: Object.values(needed).reduce((a, b) => a + b), trains, needs: [], from: null, station: null,
+  stage: 1, kind, word: 'Craft', first: null, item: { type: 'Item', id: 1, name, tier: 1, rarity: 'Common' }, quantity: Object.values(needed).reduce((a, b) => a + b), trains, needs: [], from: null, station: null,
   uses: [{ name: 'Log', quantity: 9 }], about: false, until: null, queued: false, done: null, recipe: null, choice: false,
   shares: Object.entries(needed).map(([goal, quantity]) => ({ goal, quantity, uses: [{ name: 'Log', quantity }] })),
 });
