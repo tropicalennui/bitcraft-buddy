@@ -2,7 +2,7 @@ import type { Catalogue } from '../gamedata/items.ts';
 import type { Book, Given, Key, Recipe } from '../planner/book.ts';
 import { createPlanner, givenBy, type Coming, type Step } from '../planner/plan.ts';
 import { counted, placeLabel, type Prefs } from '../shared/inventory.ts';
-import type { Chosen, Craft, Goal, Item, ItemType, Live, Snapshot, StepNow, Way } from '../shared/model.ts';
+import type { Chosen, Craft, Goal, Item, ItemType, Live, Snapshot, StepNow, Way, Word } from '../shared/model.ts';
 
 /** What a started craft will give you. The live connection knows best how far along it is, when there is one. */
 function comingFrom(c: Craft, book: Book, live: Live | null): Coming[] {
@@ -12,7 +12,18 @@ function comingFrom(c: Craft, book: Book, live: Live | null): Coming[] {
     : c.gives.map((i) => ({ key: `${i.type}:${i.id}`, quantity: i.quantity, about: false }));
   const state = c.finished || now?.state === 'done' ? 'ready' : c.passive ? 'wait' : 'started';
   const until = now?.state === 'going' && recipe?.seconds ? now.at + recipe.seconds * 1000 : null;
-  return gives.filter((g) => g.quantity > 0).map((g) => ({ ...g, state, place: `the ${c.place}`, trains: recipe?.trains ?? '', until, queued: now?.state === 'queued', done: c.done }));
+  return gives.filter((g) => g.quantity > 0).map((g) => ({ ...g, state, place: `the ${c.place}`, word: recipe?.word ?? 'Craft', trains: recipe?.trains ?? '', until, queued: now?.state === 'queued', done: c.done }));
+}
+
+/** What the step says to do. Only things you've started are collected, and what's in storage is fetched. */
+function wordOf(s: Step, { recipes, sources }: Book): Word {
+  switch (s.kind) {
+    case 'gather': return sources[s.key]?.word ?? 'Gather';
+    case 'collect': return s.coming ? 'Collect' : 'Fetch';
+    case 'wait': return 'Wait';
+    case 'finish': return s.word;
+    case 'make': return recipes[s.recipe]?.word ?? 'Craft';
+  }
 }
 
 type Owned = Map<string, number> | null;
@@ -63,7 +74,8 @@ export function createGrind(items: () => Promise<Catalogue>, book: () => Promise
       if (!snapshot) return 'loading';
       const { recipes } = ready, places = counted(snapshot.places, prefs);
       const piles = places.map((p) => ({
-        place: placeLabel(p, places), onYou: p.group === 'you', has: new Map(p.items.map((i): [Key, number] => [`${i.type}:${i.id}`, i.quantity])),
+        // What's in a cart, raft or mount travels with you, so it never needs fetching.
+        place: placeLabel(p, places), onYou: p.group === 'you' || p.group === 'ride', has: new Map(p.items.map((i): [Key, number] => [`${i.type}:${i.id}`, i.quantity])),
       }));
       return plannerFor(maker()).plan(goals, piles, snapshot.crafts.flatMap((c) => comingFrom(c, recipes, live)), prefs.recipes);
     },
@@ -72,15 +84,20 @@ export function createGrind(items: () => Promise<Catalogue>, book: () => Promise
       if (!ready) return [];
       const { recipes } = ready, me = maker(), planner = plannerFor(me);
       const named = (uses: [Key, number][]) => uses.map(([k, quantity]) => ({ name: describe(k).name, quantity }));
+      /** What to do to each place before gathering there. */
+      function firstOf(s: Step): StepNow['first'] {
+        const first = s.kind === 'gather' && recipes.sources[s.key]?.first;
+        return first ? { ...first, uses: named(first.uses) } : null;
+      }
       return steps.map((s): StepNow => {
         const recipe = s.kind === 'make' ? recipes.recipes[s.recipe] : undefined;
         return {
-          stage: s.stage, kind: s.kind === 'finish' ? 'make' : s.kind, item: describe(s.key), quantity: s.quantity, trains: s.trains,
+          stage: s.stage, kind: s.kind === 'finish' ? 'make' : s.kind, word: wordOf(s, recipes), item: describe(s.key), quantity: s.quantity, trains: s.trains,
           needs: lacking(s.skill, s.level, recipe?.learn ?? [], me),
           from: 'from' in s ? s.from : null,
           station: recipe?.station ?? null,
           uses: s.kind === 'make' ? named(s.uses) : [], shares: s.shares.map((o) => ({ ...o, uses: named(o.uses) })),
-          about: 'about' in s && s.about,
+          about: 'about' in s && s.about, first: firstOf(s),
           until: s.kind === 'wait' ? s.until : null, queued: s.kind === 'wait' && s.queued, done: s.kind === 'finish' ? s.done : null,
           recipe: s.kind === 'make' ? s.recipe : null, choice: s.kind === 'make' && open(s.key, owned, planner).filter((r) => r.id === s.recipe || !me.hide || can(r, me)).length > 1,
         };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { making } from './items.ts';
+import { making, readying } from './items.ts';
 
 const uses = [{ name: 'Test Clay', quantity: 1200 }, { name: 'Test Sand', quantity: 10 }];
 
@@ -15,4 +15,8 @@ test('a Make without a station only says what it uses', () => {
 
 test('steps with no ingredients say nothing about them', () => {
   assert.equal(making({ station: null, uses: [] }), '');
+});
+
+test('gathering says what to do to each place first', () => {
+  assert.equal(readying({ how: 'bait', place: 'school', uses: [{ name: 'Basic Bait', quantity: 10 }] }), 'bait each school with 10 Basic Bait');
 });

@@ -19,8 +19,8 @@ const items = catalogue({
 const snapshot = (): Snapshot => ({ player: mosswick, at: Date.now(), places: [{ id: '1', group: 'you', name: 'Pockets', region: 4, items: [] }], crafts: [], wallet: [], toolbelt: [], gone: [] });
 
 const book: Book = {
-  recipes: { 1: { id: 1, skill: 'Carpentry', level: 20, trains: 'Carpentry', uses: [['Cargo:5', 2]], gives: { 'Item:5': { average: 4, sure: true } }, unpacks: false, learn: [], station: 'Kiln', seconds: 60 } },
-  makes: { 'Item:5': [1] }, sources: { 'Cargo:5': { skill: 'Forestry', level: 1, trains: 'Forestry', main: true, average: 1 } }, tiers: { 'Item:5': 2, 'Cargo:5': 2 }, currency: [], knowledge: { 7: 'Tool Bundle' },
+  recipes: { 1: { id: 1, word: 'Fire', skill: 'Carpentry', level: 20, trains: 'Carpentry', uses: [['Cargo:5', 2]], gives: { 'Item:5': { average: 4, sure: true } }, unpacks: false, learn: [], station: 'Kiln', seconds: 60 } },
+  makes: { 'Item:5': [1] }, sources: { 'Cargo:5': { word: 'Chop', skill: 'Forestry', level: 1, trains: 'Forestry', main: true, average: 1 } }, tiers: { 'Item:5': 2, 'Cargo:5': 2 }, currency: [], knowledge: { 7: 'Tool Bundle' },
 };
 const settle = () => new Promise((r) => setTimeout(r, 15));
 const plank = { type: 'Item', id: 5 } as const, crate = { type: 'Cargo', id: 5 } as const;
@@ -166,6 +166,7 @@ test('Grind lists the steps, says where things are, and marks skills that are to
   assert.deepEqual(steps[2].shares, [{ goal: 'Item:5', quantity: 4, uses: steps[2].uses }]);
   assert.deepEqual(steps.map((s) => s.station), [null, null, 'Kiln']);
   assert.deepEqual(steps.map((s) => s.trains), ['Forestry', '', 'Carpentry'], 'collecting improves nothing');
+  assert.deepEqual(steps.map((s) => s.word), ['Chop', 'Fetch', 'Fire']);
 });
 
 test('a craft under way counts as what it will make, and the live connection says how long is left', async (t) => {
@@ -177,11 +178,11 @@ test('a craft under way counts as what it will make, and the live connection say
     store.saveSnapshot({ ...snapshot(), crafts: [{ ...craft, ...more }] });
     app.savePrefs(defaultPrefs());
     await settle();
-    return (now().grind as StepNow[]).map((s) => [s.kind, s.quantity, s.from, s.until, s.done]);
+    return (now().grind as StepNow[]).map((s) => [s.kind, s.quantity, s.from, s.until, s.done, s.word]);
   };
-  assert.deepEqual(await see({}), [['wait', 8, 'the Kiln', 1_060_000, null]]);
-  assert.deepEqual(await see({ passive: false, done: 0.4 }), [['make', 8, 'the Kiln', null, 0.4]]);
-  assert.deepEqual(await see({ finished: true }), [['collect', 8, 'the Kiln', null, null]]);
+  assert.deepEqual(await see({}), [['wait', 8, 'the Kiln', 1_060_000, null, 'Wait']]);
+  assert.deepEqual(await see({ passive: false, done: 0.4 }), [['make', 8, 'the Kiln', null, 0.4, 'Fire']]);
+  assert.deepEqual(await see({ finished: true }), [['collect', 8, 'the Kiln', null, null, 'Collect']]);
   // A recipe that isn't known still counts what the relay says it makes.
   assert.deepEqual((await see({ recipe: 99, id: '78', gives: [planks(8)] }))[0].slice(0, 2), ['wait', 8]);
 });
@@ -253,4 +254,22 @@ test("what you haven't learned is marked, and hiding what you can't make changes
   await settle();
   store.saveSnapshot(snapshot());
   assert.deepEqual(needs(), { 1: [], 2: [], 3: [] }, "nothing is marked when it isn't known");
+});
+
+test("what's in a cart counts as on you, and fish say what to do to each school", async (t) => {
+  const source = book.sources['Cargo:5'], wild: Book = { ...book, sources: { 'Cargo:5': { ...source, word: 'Fish', first: { how: 'bait', place: 'school', uses: [['Item:5', 3]] } } } };
+  const b = browser(memory(), { ...wild, recipes: {}, makes: {} }), tab = b.open();
+  t.after(tab.lead());
+  tab.app.choosePlayer(mosswick);
+  await settle();
+  const see = async (group: 'ride' | 'bank') => {
+    b.store.saveSnapshot({ ...snapshot(), places: [...snapshot().places, { id: '2', group, name: 'Cart', region: 4, items: [planks(3)] }] });
+    tab.app.savePrefs(defaultPrefs());
+    await settle();
+    return (tab.now().grind as StepNow[]).map((s) => [s.stage, s.word, s.item.name, s.first]);
+  };
+  await tab.app.addGoal(crate, 4);
+  const first = { how: 'bait', place: 'school', uses: [{ name: 'Simple Plank', quantity: 3 }] };
+  assert.deepEqual(await see('ride'), [[1, 'Fish', 'Plank Package', first]]);
+  assert.deepEqual(await see('bank'), [[1, 'Fetch', 'Simple Plank', null], [2, 'Fish', 'Plank Package', first]]);
 });

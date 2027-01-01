@@ -5,10 +5,11 @@
   import FilterBox from './Filter.svelte';
   import Icon from './Icon.svelte';
   import Needs from './Needs.svelte';
-  import { amount, keyOf, making, rarity, tier } from './items.ts';
+  import { amount, keyOf, making, rarity, readying, tier } from './items.ts';
   import Ways from './Ways.svelte';
 
   let { grind, snapshot, goals, now, toTodo, prefs = $bindable(), filter = $bindable() }: { grind: AppState['grind']; snapshot: Snapshot | null; goals: GoalNow[]; now: number; toTodo: () => void; prefs: Prefs; filter: Filter } = $props();
+  /** The groups, for the filter. */
   const WORDS = { gather: 'Gather', collect: 'Collect', make: 'Make', wait: 'Wait' };
   const all = $derived(typeof grind === 'string' ? [] : grind);
   const steps = $derived(narrow(all, filter));
@@ -33,6 +34,7 @@
   function more(s: StepNow): string {
     if (s.done !== null) return `already started at ${s.from}, ${Math.floor(s.done * 100)}% done`;
     if (s.kind === 'wait') return [`in ${s.from}`, s.queued ? 'queued' : s.until !== null && timeLeft(s.until - now)].filter(Boolean).join(', ');
+    if (s.first) return readying(s.first);
     return s.from ? `from ${s.from}` : making(s);
   }
 </script>
@@ -62,15 +64,14 @@
     <ul>
       {#each steps.filter((s) => s.stage === stage) as s (idOf(s))}
         <li class="step">
-          <span class="chip {s.kind}" class:locked={s.needs.length > 0}><Icon name={s.kind} />{WORDS[s.kind]}</span>
-          <span>{s.trains}</span>
+          <span class="chip {s.kind}" class:locked={s.needs.length > 0}><Icon name={s.kind} />{s.word}</span>
           <span class="tier">{tier(s.item)}</span>
           <span>
             <b>{s.item.name}</b>
             {#if rarity(s.item)}<span class="soft">{rarity(s.item)}</span>{/if}
             <span class="many">{s.about ? 'about ' : ''}×{amount(s.quantity)}</span>
             <Needs needs={s.needs} />
-            <span class="soft" class:using={s.uses.length > 0}>{more(s)}</span>
+            <span class="soft" class:using={s.uses.length > 0 || s.first}>{more(s)}</span>
           </span>
           {#if s.choice}
             {@const open = choosing === idOf(s)}

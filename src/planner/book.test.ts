@@ -4,8 +4,8 @@ import { simplest, type Able, type Book, type Key, type Recipe, type Source } fr
 
 const k = (id: number): Key => `Item:${id}`;
 const recipe = (id: number, gives: [number, number][], uses: [number, number][], more: Partial<Recipe> = {}): Recipe =>
-  ({ id, skill: '', level: 1, trains: '', uses: uses.map(([i, n]) => [k(i), n]), gives: Object.fromEntries(gives.map(([i, n]) => [k(i), { average: n, sure: true }])), unpacks: false, learn: [], ...more });
-const source = (average: number, main = true): Source => ({ skill: '', level: 1, trains: '', main, average });
+  ({ id, word: 'Craft', skill: '', level: 1, trains: '', uses: uses.map(([i, n]) => [k(i), n]), gives: Object.fromEntries(gives.map(([i, n]) => [k(i), { average: n, sure: true }])), unpacks: false, learn: [], ...more });
+const source = (average: number, main = true): Source => ({ word: 'Gather', skill: '', level: 1, trains: '', main, average });
 /** Things 1 to 6. Thing 1 can always be gathered, one at a time. */
 function bookOf(recipes: Recipe[], more: Partial<Book> = {}): Book {
   const makes: Book['makes'] = {};

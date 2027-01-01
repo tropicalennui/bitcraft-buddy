@@ -79,11 +79,11 @@ Filters that would wrap onto a second line switch to icons only. Names have no i
 
 | Colour | Places | Steps |
 | --- | --- | --- |
-| Lime | On you | Make |
+| Lime | On you | Gather |
 | Lilac | Banks | |
-| Pink | Player Housing | Wait |
+| Pink | Player Housing | Make |
 | Cyan | Claim storage | Collect |
-| Orange | Deployables | Gather, and "needs" |
+| Orange | Deployables | Wait, and "needs" |
 
 ## Layout
 

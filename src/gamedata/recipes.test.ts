@@ -19,6 +19,7 @@ const book = toBook({
     craft(5, [stack(4, 1)], [stack(9, 1)], { required_knowledges: [12345] }),
   ],
   extraction: [{ id: 1, experience_per_progress: [{ skill_id: 5, quantity: 0.4 }], level_requirements: [{ skill_id: 5, level: 3 }], extracted_item_stacks: [{ item_stack: stack(1, 2), probability: 0.05 }, { item_stack: stack(4, 1), probability: 0.001 }] }],
+  resources: [],
   skills: [{ id: 1, name: 'ANY' }, { id: 5, name: 'Mining' }, { id: 6, name: 'Smithing' }],
   stations: [{ id: 21, name: 'Kiln' }],
   knowledge: [{ id: 9, name: 'Tool Bundle' }, { id: 10, name: 'A Good Story' }],
@@ -68,7 +69,7 @@ test("a skill only counts as improved when there's experience in it, which there
   assert.deepEqual([book.sources['Item:1'].trains, book.sources['Item:9'].trains], ['Mining', 'Hunting']);
 });
 
-const nothing = { items: [], cargo: [], lists: [], crafting: [], extraction: [], skills: [], stations: [], knowledge: [] };
+const nothing = { items: [], cargo: [], lists: [], crafting: [], extraction: [], resources: [], skills: [], stations: [], knowledge: [] };
 const pick = (probability: number, ...items: object[]) => ({ probability, items });
 
 test('a random reward can hold another one', () => {
@@ -130,4 +131,35 @@ test('an animal that can be gathered is gathered, not hunted', () => {
     extraction: [{ id: 1, level_requirements: [{ skill_id: 5, level: 2 }], extracted_item_stacks: [{ item_stack: stack(1, 1), probability: 1 }] }],
   });
   assert.deepEqual([sources['Item:1'].skill, sources['Item:2'].skill], ['Foraging', 'Hunting']);
+});
+
+test('fish that need bait or chum say so, and only for the place they come from', () => {
+  const swim = (id: number, resource_id: number, verb_phrase: string, gives: object[], uses: object[] = [], level = 2) =>
+    ({ id, resource_id, verb_phrase, experience_per_progress: [], level_requirements: [{ skill_id: 1, level }], consumed_item_stacks: uses, extracted_item_stacks: gives.map((item_stack) => ({ item_stack, probability: 1 })) });
+  const water = (id: number, tag: string, on_destroy_yield_resource_id = 0) => ({ id, tag, on_destroy_yield_resource_id });
+  const { sources } = toBook({
+    ...nothing, items: [1, 2, 3, 4, 5, 6, 7].map((id) => item(id, `Thing ${id}`)),
+    resources: [water(1, 'Lake Fish School', 2), water(2, 'Lake Fish School'), water(3, 'Lake Fish Spot', 4), water(4, 'Lake Fish Spot'), water(5, 'Tree', 6), water(6, 'Stump'), water(7, 'Pod', 8), water(8, 'Pod')],
+    extraction: [swim(1, 1, 'Bait', [], [stack(5, 10)]), swim(2, 2, 'Fish', [stack(1, 1)]), swim(3, 3, 'Chum', [], [stack(5, 1)]), swim(4, 4, 'Net Fish', [stack(2, 1), stack(7, 1)]), swim(9, 4, 'Fish', [stack(1, 9)], [], 1), swim(7, 7, 'Chum', [], [stack(5, 1)]), swim(8, 8, 'Fish', [stack(6, 1)]), swim(5, 5, 'Chop', [stack(3, 1)]), swim(6, 6, 'Use Sawmill', [stack(4, 1)])],
+  });
+  assert.deepEqual([1, 2, 3, 4, 6].map((id) => [sources[`Item:${id}`]?.word, sources[`Item:${id}`]?.first]), [
+    ['Fish', { how: 'bait', place: 'school', uses: [['Item:5', 10]] }], ['Fish', { how: 'chum', place: 'spot', uses: [['Item:5', 1]] }], ['Chop', undefined], ['Gather', undefined], ['Fish', undefined],
+  ], 'a school wins over a spot, and nothing is said about other places');
+});
+
+test('recipes and animals say what to do', () => {
+  assert.deepEqual([1, 2, 4].map((id) => book.recipes[id]?.word), ['Craft', 'Fire', 'Unpack'], 'a higher tier of station has the same word');
+  assert.equal(book.sources['Item:9']?.word, 'Hunt');
+});
+
+test('the word and level are for the easiest place, whatever order the game lists them in', () => {
+  const spot = (id: number, verb_phrase: string, level: number, probability: number) =>
+    ({ id, resource_id: id, verb_phrase, experience_per_progress: [], level_requirements: [{ skill_id: 1, level }], consumed_item_stacks: [], extracted_item_stacks: [{ item_stack: stack(1, 1), probability }, { item_stack: stack(2, 1), probability: 1 }] });
+  const pick = (one: ReturnType<typeof spot>, two: ReturnType<typeof spot>) => [[one, two], [two, one]].map((e) => toBook({ ...nothing, items: [item(1, 'Thing'), item(2, 'Usual Thing')], extraction: e }).sources['Item:1']).map((s) => [s?.word, s?.level]);
+  assert.deepEqual(pick(spot(1, 'Mine', 20, 1), spot(2, 'Dig', 5, 1)), [['Dig', 5], ['Dig', 5]]);
+  assert.deepEqual(pick(spot(1, 'Chop', 100, 0.01), spot(2, 'Catch', 37, 0.01)), [['Catch', 37], ['Catch', 37]], 'the same for extras that are just as likely');
+});
+
+test("merchants' things say Buy", () => {
+  assert.equal(toBook({ ...nothing, items: [{ ...item(1, 'Salt'), tag: 'Trade Good' }] }).sources['Item:1']?.word, 'Buy');
 });

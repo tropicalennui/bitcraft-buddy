@@ -112,7 +112,7 @@ Say you want Grind to show how long each craft takes.
 5. **Test it,** in `src/app/app.test.ts`. The Grind tests there show how, with a made-up recipe.
 6. **Show it** on the screen, and look at it with bigger text and in a narrow window.
 
-If it changes what `src/gamedata/recipes.ts` keeps, also raise the number in `recipes-6` at the bottom, so browsers don't use their old copy.
+If it changes what `src/gamedata/recipes.ts` keeps, also raise the number in `recipes-7` at the bottom, so browsers don't use their old copy.
 
 ## Easy to get wrong
 
