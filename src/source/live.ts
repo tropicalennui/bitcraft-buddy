@@ -1,11 +1,11 @@
 // The relay's live connection, for things its simple lookups leave out.
-import type { Gear, LiveCraft, Stack } from '../shared/model.ts';
-import { isExact, isWhole, list } from '../shared/unchecked.ts';
+import type { Gear, LiveCraft, Planted, Stack } from '../shared/model.ts';
+import { fields, isExact, isWhole, list } from '../shared/unchecked.ts';
 import type { NameOf } from './shape.ts';
 
 export type Row = Record<string, unknown>;
 /** The only tables the app asks for. Anything else in an answer is ignored. */
-const TABLES = ['equipment_state', 'equipment_preset_state', 'passive_craft_state', 'knowledge_secondary_state'] as const;
+const TABLES = ['equipment_state', 'equipment_preset_state', 'passive_craft_state', 'knowledge_secondary_state', 'placeable_state', 'placeable_growth_timer'] as const;
 /** Rows by table name. */
 export type Tables = Partial<Record<(typeof TABLES)[number], Row[]>>;
 interface Sent { table_name: string; updates: { inserts: string[] }[] }
@@ -138,9 +138,23 @@ export function toLearned([row]: Row[] = []): number[] | null {
   return entries.filter(([, [state]]) => state === LEARNED).map(([id]) => id);
 }
 
+/** A time arrives as [1, {…}], where 1 means it's a moment and not a length of time. */
+function momentOf(x: unknown): number | null {
+  const [kind, at] = list(x), micros = Number(fields(at).__timestamp_micros_since_unix_epoch__ ?? NaN);
+  return kind === 1 && Number.isFinite(micros) ? Math.round(micros / 1000) : null;
+}
+/** Everything you've put down in the world. Only what's still growing has a timer. Null when it isn't known, which never means there's nothing. */
+export function toPlanted({ placeable_state: placed, placeable_growth_timer: timers = [] }: Tables): Planted[] | null {
+  if (!placed) return null;
+  const until = new Map(timers.map((t) => [String(t.entity_id), momentOf(t.scheduled_at)]));
+  return placed.flatMap((p) => (isExact(p.placeable_id) ? [{ id: String(p.entity_id), what: p.placeable_id, until: until.get(String(p.entity_id)) ?? null }] : []));
+}
+
 export const liveQueries = (playerId: string) => [
   `SELECT * FROM equipment_state WHERE entity_id = ${playerId}`,
   `SELECT * FROM equipment_preset_state WHERE player_entity_id = ${playerId}`,
   `SELECT * FROM passive_craft_state WHERE owner_entity_id = ${playerId}`,
   `SELECT * FROM knowledge_secondary_state WHERE entity_id = ${playerId}`,
+  `SELECT * FROM placeable_state WHERE owner_entity_id = ${playerId}`,
+  `SELECT t.* FROM placeable_growth_timer t JOIN placeable_state p ON t.entity_id = p.entity_id WHERE p.owner_entity_id = ${playerId}`,
 ];

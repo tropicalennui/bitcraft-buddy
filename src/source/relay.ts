@@ -1,5 +1,5 @@
 import type { Claim, Live, Location, Player, Snapshot } from '../shared/model.ts';
-import { createListen, liveQueries, toGearSets, toLearned, toLiveCrafts, toProfessions, type Listen } from './live.ts';
+import { createListen, liveQueries, toGearSets, toLearned, toLiveCrafts, toPlanted, toProfessions, type Listen } from './live.ts';
 import { toClaimPlaces, toCrafts, toHousePlaces, toLocation, toPersonalPlaces, toPlayerClaims, toPlayers, toSkills, type NameOf } from './shape.ts';
 
 /** Where live data comes from. A direct game connection could replace the relay later. */
@@ -115,7 +115,7 @@ export function createRelay({ base = 'https://relay.bitcraftsync.app', names, ge
           if (!on) return;
           changed({
             gear: toGearSets(tables, nameOf), professions: toProfessions(tables, nameOf),
-            crafts: toLiveCrafts(tables.passive_craft_state ?? []), learned: toLearned(tables.knowledge_secondary_state),
+            crafts: toLiveCrafts(tables.passive_craft_state ?? []), learned: toLearned(tables.knowledge_secondary_state), planted: toPlanted(tables),
           });
         }).catch((e) => console.warn(`Live update skipped: ${e instanceof Error ? e.message : e}`));
       });

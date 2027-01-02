@@ -27,11 +27,17 @@ export interface Craft { id: string; recipe: number; count: number; place: strin
 /** `at` is when it started, in milliseconds, once it's going. */
 export interface LiveCraft { state: 'queued' | 'going' | 'done'; at: number }
 
-/** What the live connection adds. `learned` is null when it isn't known. */
-export interface Live { gear: Gear[]; professions: Stack[]; crafts: Record<string, LiveCraft>; learned: number[] | null }
+/**
+ * Something you've put down in the world, such as a crop. `what` is the game's number for it, and `until` is when it's ready, in milliseconds, or null when that isn't known.
+ * `missing` is when it was first seen to be gone, while what it gave hasn't arrived yet.
+ */
+export interface Planted { id: string; what: number; until: number | null; missing?: number }
 
-/** One complete set, all fetched together. `at` is when it arrived, in milliseconds. `gone` lists claims that no longer exist. `skills` are levels by name, left out when they aren't known. */
-export interface Snapshot { player: Player; places: Place[]; crafts: Craft[]; wallet: Stack[]; toolbelt: Stack[]; gone: string[]; at: number; skills?: Record<string, number> }
+/** What the live connection adds. `learned` and `planted` are null when they aren't known. */
+export interface Live { gear: Gear[]; professions: Stack[]; crafts: Record<string, LiveCraft>; learned: number[] | null; planted: Planted[] | null }
+
+/** One complete set, all fetched together. `at` is when it arrived, in milliseconds. `gone` lists claims that no longer exist. `skills` are levels by name, and `planted` is the last the live connection said. Both are left out when they aren't known. */
+export interface Snapshot { player: Player; places: Place[]; crafts: Craft[]; wallet: Stack[]; toolbelt: Stack[]; gone: string[]; at: number; skills?: Record<string, number>; planted?: Planted[] }
 
 export interface Gear { wearing: boolean; items: Stack[] }
 
@@ -43,22 +49,32 @@ export interface Location {
 
 /** What a line of Grind tells you to do. */
 export type Word =
-  | 'Chop' | 'Mine' | 'Dig' | 'Fish' | 'Catch' | 'Hunt' | 'Buy' | 'Gather'
-  | 'Craft' | 'Cook' | 'Unpack' | 'Smelt' | 'Bake' | 'Fire' | 'Weave' | 'Tan' | 'Breed' | 'Grow' | 'Brew' | 'Fertilise' | 'Smoke'
-  | 'Fetch' | 'Collect' | 'Wait';
+  | 'Chop' | 'Mine' | 'Dig' | 'Fish' | 'Catch' | 'Hunt' | 'Buy' | 'Fill' | 'Gather'
+  | 'Craft' | 'Cook' | 'Unpack' | 'Smelt' | 'Bake' | 'Fire' | 'Weave' | 'Tan' | 'Breed' | 'Grow' | 'Brew' | 'Fertilise' | 'Smoke' | 'Plant'
+  | 'Fetch' | 'Collect' | 'Harvest' | 'Wait';
+
+/** What a planted crop needs done to it. */
+export type How = 'fertilise' | 'water';
+/** `how` is only for what goes on a crop after it's planted. */
+export interface Use { name: string; quantity: number; how?: How }
+/** Planted spots. `planted` is whether they're in the ground already, and `rounds` is how many times to plant and harvest. */
+export interface Patches { count: number; rounds: number; planted: boolean }
 
 /**
  * One line of Grind. `kind` is the group it's in, and `word` is what it says. `first` is what to do to each place before gathering there, or null. `needs` is what you're missing, like "Carpentry 20" or something to learn. `trains` is the skill that improves by doing it, or empty. `done` is only for a craft you've already started.
  * `until` is when a wait ends, in milliseconds, or null when that isn't known.
  * `shares` is how much of it each goal needs, by keys like `Item:5`.
+ * `found` is where to find something, or null. `each` is how many a whole one gives, or null when it's a rare find.
+ * `patches` is only for crops.
  * `recipe` is the one used by a craft you haven't started, and `choice` is whether there are others.
  */
 export interface StepNow {
   stage: number; kind: 'gather' | 'collect' | 'make' | 'wait'; word: Word; item: Item; quantity: number;
-  trains: string; needs: string[]; from: string | null; station: string | null; uses: { name: string; quantity: number }[]; about: boolean;
+  trains: string; needs: string[]; from: string | null; station: string | null; uses: Use[]; about: boolean;
   first: { how: string; place: string; uses: { name: string; quantity: number }[] } | null;
+  found: { place: string; each: number | null; sure: boolean } | null; patches: Patches | null;
   until: number | null; queued: boolean; done: number | null; recipe: number | null; choice: boolean;
-  shares: { goal: string; quantity: number; uses: { name: string; quantity: number }[] }[];
+  shares: { goal: string; quantity: number; uses: Use[]; patches: Patches | null }[];
 }
 
 /** One way to make something. `have` is null when it isn't known. `also` tells apart recipes that would otherwise look the same. */

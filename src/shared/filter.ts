@@ -12,10 +12,10 @@ const keyOf = ({ type, id }: { type: string; id: number }) => `${type}:${id}`;
 /** Only the steps for one goal, with only as much as it needs. */
 const forGoal = (steps: StepNow[], goal: string | null): StepNow[] => (goal === null ? steps : steps.flatMap((s) => {
   const mine = s.shares.find((o) => o.goal === goal);
-  return mine ? [{ ...s, quantity: mine.quantity, uses: mine.uses }] : [];
+  return mine ? [{ ...s, quantity: mine.quantity, uses: mine.uses, patches: mine.patches }] : [];
 }));
 
-/** What there is to pick from. Collecting and waiting improve no skill, so they never add one. */
+/** What there is to pick from. Collecting and waiting only have a skill when it's for a crop. */
 export function choices(steps: StepNow[], { goal }: Filter): { kinds: Kind[]; skills: string[] } {
   const some = forGoal(steps, goal);
   return {

@@ -1,8 +1,9 @@
 import type { Catalogue } from '../gamedata/items.ts';
 import type { Book, Given, Key, Recipe } from '../planner/book.ts';
-import { createPlanner, givenBy, type Coming, type Step } from '../planner/plan.ts';
+import { createPlanner, givenBy, isGathering, type Coming, type Step } from '../planner/plan.ts';
 import { counted, placeLabel, type Prefs } from '../shared/inventory.ts';
-import type { Chosen, Craft, Goal, Item, ItemType, Live, Snapshot, StepNow, Way, Word } from '../shared/model.ts';
+import { plantedThen } from './late.ts';
+import type { Chosen, Craft, Goal, Item, ItemType, Live, Patches, Planted, Snapshot, StepNow, Use, Way, Word } from '../shared/model.ts';
 
 /** What a started craft will give you. The live connection knows best how far along it is, when there is one. */
 function comingFrom(c: Craft, book: Book, live: Live | null): Coming[] {
@@ -15,20 +16,37 @@ function comingFrom(c: Craft, book: Book, live: Live | null): Coming[] {
   return gives.filter((g) => g.quantity > 0).map((g) => ({ ...g, state, place: `the ${c.place}`, word: recipe?.word ?? 'Craft', trains: recipe?.trains ?? '', until, queued: now?.state === 'queued', done: c.done }));
 }
 
-/** What the step says to do. Only things you've started are collected, and what's in storage is fetched. */
+/** What something planted will give you, when it's a crop. One that's gone was harvested, unless it hadn't started growing. Extras like straw are down to luck, so they only count once you have them. */
+function plantedFrom({ id, what, until, missing }: Planted, { patches, recipes }: Book): Coming[] {
+  const patch = patches[what], recipe = patch && recipes[patch.recipe], grow = recipe?.grow;
+  if (!patch || !grow) return [];
+  if (missing && patch.state === 'started') return [];
+  const { done } = patch, state = missing ? 'ready' : patch.state, { word, trains, uses } = recipe;
+  const one = { state, place: '', about: true, word, trains, until: state === 'wait' ? until : null, queued: false, done: 0, patch: { id, recipe: recipe.id, uses: uses.slice(done) } };
+  return [{ ...one, key: grow.crop, quantity: givenBy(recipe, grow.crop).average }, { ...one, key: grow.own[0], quantity: grow.returns }];
+}
+
+/** What the step says to do. Only things you've started are collected or harvested, and what's in storage is fetched. */
 function wordOf(s: Step, { recipes, sources }: Book): Word {
   switch (s.kind) {
     case 'gather': return sources[s.key]?.word ?? 'Gather';
-    case 'collect': return s.coming ? 'Collect' : 'Fetch';
+    case 'collect': return s.field ? 'Harvest' : s.coming ? 'Collect' : 'Fetch';
     case 'wait': return 'Wait';
     case 'finish': return s.word;
     case 'make': return recipes[s.recipe]?.word ?? 'Craft';
   }
 }
 
+/** What to do with each ingredient. Only crops say, and what's been done already is missing from the front. */
+function howOf(s: Step, recipe: Recipe | undefined): Use['how'][] {
+  const all: Use['how'][] = recipe?.grow ? [undefined, ...recipe.grow.how] : [];
+  return s.kind === 'make' ? all.slice(-s.uses.length) : [];
+}
+const patchesOf = ({ field }: Pick<Step, 'field'>): Patches | null => (field ? { count: field.count, rounds: field.rounds, planted: field.ground.length > 0 } : null);
+
 type Owned = Map<string, number> | null;
 const MOST_FOUND = 50;
-const NO_BOOK: Book = { recipes: {}, makes: {}, sources: {}, tiers: {}, currency: [], knowledge: {} };
+const NO_BOOK: Book = { recipes: {}, makes: {}, sources: {}, tiers: {}, currency: [], knowledge: {}, patches: {} };
 /** Levels, and what's been learned, when they're known. `hide` leaves out recipes that take more than that. */
 export interface Maker { skills: Snapshot['skills']; learned: number[] | null; hide: boolean }
 
@@ -59,6 +77,8 @@ export function createGrind(items: () => Promise<Catalogue>, book: () => Promise
   return {
     /** What a craft makes, and how many. Without the recipes, it's what the relay says. */
     gives: (c: Craft): [Key, number][] => comingFrom(c, ready?.recipes ?? NO_BOOK, null).map((g) => [g.key, g.quantity]),
+    /** The same for a crop that's been harvested, and nothing for anything else. */
+    harvest: (p: Planted): [Key, number][] => plantedFrom(p, ready?.recipes ?? NO_BOOK).map((g) => [g.key, g.quantity]),
     /** Safe to call often. True when the recipes have just arrived, or just failed to. */
     load(): Promise<boolean> {
       if (ready) return Promise.resolve(false);
@@ -77,29 +97,39 @@ export function createGrind(items: () => Promise<Catalogue>, book: () => Promise
         // What's in a cart, raft or mount travels with you, so it never needs fetching.
         place: placeLabel(p, places), onYou: p.group === 'you' || p.group === 'ride', has: new Map(p.items.map((i): [Key, number] => [`${i.type}:${i.id}`, i.quantity])),
       }));
-      return plannerFor(maker()).plan(goals, piles, snapshot.crafts.flatMap((c) => comingFrom(c, recipes, live)), prefs.recipes);
+      return plannerFor(maker()).plan(goals, piles, [...snapshot.crafts.flatMap((c) => comingFrom(c, recipes, live)), ...plantedThen(snapshot, live?.planted).flatMap((p) => plantedFrom(p, recipes))], prefs.recipes);
     },
     /** Adds names, and marks what you can't make yet. */
     lines(steps: Step[], owned: Owned): StepNow[] {
       if (!ready) return [];
       const { recipes } = ready, me = maker(), planner = plannerFor(me);
-      const named = (uses: [Key, number][]) => uses.map(([k, quantity]) => ({ name: describe(k).name, quantity }));
+      const named = (uses: [Key, number][], how: Use['how'][] = []) => uses.map(([k, quantity], i): Use => ({ name: describe(k).name, quantity, ...(how[i] && { how: how[i] }) }));
       /** What to do to each place before gathering there. */
       function firstOf(s: Step): StepNow['first'] {
         const first = s.kind === 'gather' && recipes.sources[s.key]?.first;
         return first ? { ...first, uses: named(first.uses) } : null;
       }
+      const canChoose = (s: Step & { kind: 'make' }) => !s.field?.ground.length && open(s.key, owned, planner).filter((r) => r.id === s.recipe || !me.hide || can(r, me)).length > 1;
+      const foundOf = (s: Step): StepNow['found'] => (s.kind === 'gather' && recipes.sources[s.key]?.found) || null;
+      /** What only some kinds of step have. */
+      function extrasOf(s: Step): Pick<StepNow, 'about' | 'from' | 'until' | 'queued' | 'done' | 'recipe' | 'choice'> {
+        const about = 'about' in s && s.about, none = { about, from: null, until: null, queued: false, done: null, recipe: null, choice: false };
+        switch (s.kind) {
+          case 'gather': return none;
+          case 'collect': return { ...none, from: s.from || null };
+          case 'wait': return { ...none, from: s.from || null, until: s.until, queued: s.queued };
+          case 'finish': return { ...none, from: s.from, done: s.done };
+          case 'make': return { ...none, recipe: s.recipe, choice: canChoose(s) };
+        }
+      }
       return steps.map((s): StepNow => {
-        const recipe = s.kind === 'make' ? recipes.recipes[s.recipe] : undefined;
+        const recipe = s.kind === 'make' ? recipes.recipes[s.recipe] : undefined, how = howOf(s, recipe), word = wordOf(s, recipes), patches = patchesOf(s);
         return {
-          stage: s.stage, kind: s.kind === 'finish' ? 'make' : s.kind, word: wordOf(s, recipes), item: describe(s.key), quantity: s.quantity, trains: s.trains,
+          stage: s.stage, kind: isGathering(word) ? 'gather' : s.kind === 'finish' ? 'make' : s.kind, word, item: describe(s.key), quantity: s.quantity, trains: s.trains,
           needs: lacking(s.skill, s.level, recipe?.learn ?? [], me),
-          from: 'from' in s ? s.from : null,
           station: recipe?.station ?? null,
-          uses: s.kind === 'make' ? named(s.uses) : [], shares: s.shares.map((o) => ({ ...o, uses: named(o.uses) })),
-          about: 'about' in s && s.about, first: firstOf(s),
-          until: s.kind === 'wait' ? s.until : null, queued: s.kind === 'wait' && s.queued, done: s.kind === 'finish' ? s.done : null,
-          recipe: s.kind === 'make' ? s.recipe : null, choice: s.kind === 'make' && open(s.key, owned, planner).filter((r) => r.id === s.recipe || !me.hide || can(r, me)).length > 1,
+          uses: s.kind === 'make' ? named(s.uses, how) : [], shares: s.shares.map((o) => ({ goal: o.goal, quantity: o.quantity, uses: named(o.uses, how), patches: patchesOf(o) })),
+          first: firstOf(s), patches, found: foundOf(s), ...extrasOf(s),
         };
       });
     },

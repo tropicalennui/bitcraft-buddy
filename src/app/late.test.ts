@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Craft, Snapshot } from '../shared/model.ts';
-import { holdLate, HOLD_MS } from './late.ts';
+import type { Craft, Planted, Snapshot } from '../shared/model.ts';
+import { holdHarvests, holdLate, HOLD_MS, plantedThen } from './late.ts';
 import { EVERY_MS } from './poller.ts';
 
 const craft = (id: string, more: Partial<Craft> = {}): Craft => ({ id, recipe: 1, count: 2, place: 'Kiln', passive: true, finished: true, done: 1, gives: [], ...more });
@@ -41,4 +41,23 @@ test("it isn't kept for long, or after a gap, or for someone else", () => {
 test("if what it made arrives first, there's nothing left to wait for", () => {
   const first = hold(set(0, 0, [craft('a')]), set(5000, 2, [craft('a')]));
   assert.deepEqual(ids(hold(first, set(10_000, 2, []))), []);
+});
+
+const patch = (id: string, what = 52): Planted => ({ id, what, until: null });
+const reap = (last: Snapshot | null, fresh: Snapshot, now: Planted[] = []) => holdHarvests(last, fresh, now, (p) => (p.what === 52 ? [['Item:5', 10]] : [])).map((p) => p.id);
+const field = (at: number, bricks: number, ...planted: Planted[]): Snapshot => ({ ...set(at, bricks, []), planted });
+
+test('a harvested crop stays until it arrives, and only crops do', () => {
+  assert.deepEqual(reap(field(0, 1, patch('a'), patch('net', 99)), set(5000, 1, [])), ['a']);
+  assert.deepEqual(reap(field(0, 1, patch('a')), set(5000, 9, [])), []);
+  assert.deepEqual(reap(field(0, 0, patch('a'), patch('b')), set(5000, 9, [])), ['b'], 'one arrival is one harvest');
+  assert.deepEqual(reap(field(0, 1, patch('a')), set(5000, 1, []), [patch('a'), patch('c')]), ['a', 'c'], 'nothing is listed twice');
+  assert.deepEqual(reap(field(5000, 1, { ...patch('a'), missing: 1000 }), set(1000 + HOLD_MS, 1, [])), [], 'not for long');
+  for (const last of [null, set(0, 1, []), field(-3_600_000, 1, patch('a'))]) assert.deepEqual(reap(last, set(5000, 1, [])), []);
+});
+
+test('planting and harvesting wait for the amounts, and growing does not', () => {
+  const then = field(7, 1, patch('a', 51), patch('b'));
+  assert.deepEqual(plantedThen(then, [patch('a'), patch('c')]), [patch('a'), { ...patch('b'), missing: 7 }]);
+  assert.deepEqual([plantedThen(then, null), plantedThen(set(0, 1, []), [patch('c')]), plantedThen(set(0, 1, []), null)], [then.planted, [patch('c')], []]);
 });

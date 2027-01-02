@@ -4,9 +4,9 @@ import { choices, isFiltered, narrow, noFilter, tidy } from './filter.ts';
 import type { GoalNow, StepNow } from './model.ts';
 
 const step = (kind: StepNow['kind'], name: string, trains: string, needed: Record<string, number>): StepNow => ({
-  stage: 1, kind, word: 'Craft', first: null, item: { type: 'Item', id: 1, name, tier: 1, rarity: 'Common' }, quantity: Object.values(needed).reduce((a, b) => a + b), trains, needs: [], from: null, station: null,
+  stage: 1, kind, word: 'Craft', first: null, found: null, patches: null, item: { type: 'Item', id: 1, name, tier: 1, rarity: 'Common' }, quantity: Object.values(needed).reduce((a, b) => a + b), trains, needs: [], from: null, station: null,
   uses: [{ name: 'Log', quantity: 9 }], about: false, until: null, queued: false, done: null, recipe: null, choice: false,
-  shares: Object.entries(needed).map(([goal, quantity]) => ({ goal, quantity, uses: [{ name: 'Log', quantity }] })),
+  shares: Object.entries(needed).map(([goal, quantity]) => ({ goal, quantity, uses: [{ name: 'Log', quantity }], patches: null })),
 });
 const steps = [step('wait', 'Ingot', '', { 'Item:4': 2 }), step('gather', 'Log', 'Forestry', { 'Item:4': 3, 'Item:5': 15 }), step('collect', 'Cloth', '', { 'Item:5': 1 }), step('make', 'Plank', 'Carpentry', { 'Item:5': 4 })];
 const goal = (id: number, finished = false): GoalNow => ({ type: 'Item', id, name: '', tier: 1, rarity: 'Common', quantity: 1, finished, have: 0, extra: null });

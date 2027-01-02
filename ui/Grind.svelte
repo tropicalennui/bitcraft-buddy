@@ -5,7 +5,7 @@
   import FilterBox from './Filter.svelte';
   import Icon from './Icon.svelte';
   import Needs from './Needs.svelte';
-  import { amount, keyOf, making, rarity, readying, tier } from './items.ts';
+  import { amount, finding, growing, keyOf, making, planting, rarity, readying, tier } from './items.ts';
   import Ways from './Ways.svelte';
 
   let { grind, snapshot, goals, now, toTodo, prefs = $bindable(), filter = $bindable() }: { grind: AppState['grind']; snapshot: Snapshot | null; goals: GoalNow[]; now: number; toTodo: () => void; prefs: Prefs; filter: Filter } = $props();
@@ -21,7 +21,7 @@
     if (JSON.stringify(kept) !== JSON.stringify(filter)) filter = kept;
   });
   const stages = $derived([...new Set(steps.map((s) => s.stage))]);
-  const idOf = (s: StepNow) => [s.stage, s.kind, s.item.type, s.item.id, s.from, s.recipe].join('|');
+  const idOf = (s: StepNow) => [s.stage, s.kind, s.item.type, s.item.id, s.from, s.recipe, s.patches?.planted, s.patches && s.uses[0]?.name].join('|');
   let choosing = $state('');
   let page: HTMLElement;
   function choose(s: StepNow, recipe: number) {
@@ -33,8 +33,11 @@
   }
   function more(s: StepNow): string {
     if (s.done !== null) return `already started at ${s.from}, ${Math.floor(s.done * 100)}% done`;
-    if (s.kind === 'wait') return [`in ${s.from}`, s.queued ? 'queued' : s.until !== null && timeLeft(s.until - now)].filter(Boolean).join(', ');
+    if (s.patches && s.kind === 'make') return planting(s.patches, s);
+    if (s.kind === 'wait') return [growing(s) ?? `in ${s.from}`, s.queued ? 'queued' : s.until !== null && timeLeft(s.until - now)].filter(Boolean).join(', ');
     if (s.first) return readying(s.first);
+    if (s.found) return finding(s.found, s.quantity);
+    if (s.patches) return growing(s) ?? '';
     return s.from ? `from ${s.from}` : making(s);
   }
 </script>

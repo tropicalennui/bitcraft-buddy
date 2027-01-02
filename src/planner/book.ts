@@ -1,4 +1,4 @@
-import type { ItemType, Word } from '../shared/model.ts';
+import type { How, ItemType, Word } from '../shared/model.ts';
 
 /** An item or cargo, like `Item:5`. The two have separate numbers. */
 export type Key = `${ItemType}:${number}`;
@@ -20,21 +20,38 @@ export interface Recipe {
   unpacks: boolean;
   /** What has to be learned first, by its number in `Book.knowledge`. */
   learn: number[];
+  /** Only for planting a crop. */
+  grow?: Growing;
   /** Needs something players can't learn, so it's never offered as a choice, and only used when there's no other way. */
   never?: boolean;
 }
 
+/**
+ * How a crop is planted. One craft is one patch, and the seeds to start with are the first thing in `uses`.
+ * `own` is the crop's own seeds, and how many a patch takes. Each patch gives `returns` of them back, on average. Crops that can't start from wild seeds start from these.
+ * `how` says what to do with everything after the seeds, in order.
+ */
+export interface Growing { crop: Key; own: [Key, number]; returns: number; how: How[] }
+
+/** Something that's been planted. `done` is how many of the recipe's `uses` have gone into it already. */
+export interface Patch { recipe: number; state: 'ready' | 'wait' | 'started'; done: number }
+
+/** Where to find something. `each` is how many a whole one gives, or null when it's a rare find. */
+export interface Found { place: string; each: number | null; sure: boolean }
+
 /** What has to be done to each place before gathering there, such as baiting a school of fish. */
 export interface First { how: 'bait' | 'chum'; place: 'school' | 'spot'; uses: [Key, number][] }
 
-/** Gathering. `main` means it's what that place is for, and not a lucky extra. `average` is for one swing, or 0 when it isn't known. `trains` is the skill that improves. */
-export interface Source { word: Word; skill: string; level: number; trains: string; main: boolean; average: number; first?: First }
+/** Gathering. `main` means it's what that place is for, and not a lucky extra. `average` is for one swing, or 0 when it isn't known. `trains` is the skill that improves. `hard` is when it uses up something we can't say how to get. */
+export interface Source { word: Word; skill: string; level: number; trains: string; main: boolean; average: number; first?: First; found?: Found; hard?: true }
 
 export interface Book {
   recipes: Record<number, Recipe>;
   /** Every recipe that can make each thing. */
   makes: Record<Key, number[]>;
   sources: Record<Key, Source>;
+  /** What each stage of a planted crop is, by the game's number for it. */
+  patches: Record<number, Patch>;
   tiers: Record<Key, number>;
   /** Tokens, which are better kept for something else. */
   currency: Key[];
@@ -63,7 +80,7 @@ function withoutMaking(book: Book): Map<Key, number> {
   for (const k of Object.keys(book.tiers) as Key[]) {
     const source = book.sources[k];
     if (tokens.has(k)) effort.set(k, TOKEN);
-    else if (source) effort.set(k, weight(k) * (source.average ? 1 / source.average : HUNT));
+    else if (source) effort.set(k, weight(k) * (source.hard ? UNKNOWN : source.average ? 1 / source.average : HUNT));
     else if (!book.makes[k]) effort.set(k, weight(k) * UNKNOWN);
   }
   return effort;
