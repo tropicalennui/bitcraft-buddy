@@ -1,6 +1,6 @@
 import type { Catalogue } from '../gamedata/items.ts';
-import type { Book, Given, Key, Recipe } from '../planner/book.ts';
-import { createPlanner, givenBy, isGathering, type Coming, type Step } from '../planner/plan.ts';
+import { givenBy, type Book, type Given, type Key, type Recipe } from '../planner/book.ts';
+import { createPlanner, isGathering, type Coming, type Step } from '../planner/plan.ts';
 import { counted, placeLabel, type Prefs } from '../shared/inventory.ts';
 import { plantedThen } from './late.ts';
 import type { Chosen, Craft, Goal, Item, ItemType, Live, Patches, Planted, Snapshot, StepNow, Use, Way, Word } from '../shared/model.ts';
