@@ -50,7 +50,14 @@ test('finds the region first, then everything in it', async (t) => {
   const [n] = r.heard;
   assert.deepEqual(shown(n), [['you', 'Pockets', 4, '7 Item 5,1 Cargo 5'], ['bank', 'Regional Bank', 4, '20 Item 5']]);
   const s = n!.snapshot;
-  assert.deepEqual([s.toolbelt[0].id, s.wallet[0].quantity, s.player, s.skills, s.gone], [6, 90, { ...mosswick, region: 4, online: true }, { Mining: 3 }, []]);
+  assert.deepEqual([s.toolbelt?.[0].id, s.wallet[0].quantity, s.player, s.skills, s.gone], [6, 90, { ...mosswick, region: 4, online: true }, { Mining: 3 }, []]);
+});
+
+test("a toolbelt that isn't there isn't an empty one", async (t) => {
+  const r = rig(t), all = region();
+  await r.say(GLOBAL, at(4));
+  await r.say(4, { ...all, inventory_state: all.inventory_state!.filter((i) => i.inventory_index !== 1) });
+  assert.equal(r.heard.at(-1)?.snapshot.toolbelt, null);
 });
 
 test('what you have out travels with you, and something put away is empty', async (t) => {

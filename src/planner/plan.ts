@@ -1,6 +1,7 @@
 import type { Goal, Word } from '../shared/model.ts';
 import { ANYONE, effortOf, givenBy, rankOf, simplest, type Book, type Key, type Recipe } from './book.ts';
 import { createCrops, inFull, somePatches } from './crops.ts';
+import { takesOff } from './tools.ts';
 import { inGround, joinFields, regrowing, type Field } from './field.ts';
 
 /** Somewhere you keep things. Nothing needs collecting from what's already on you. */
@@ -13,8 +14,8 @@ export interface Coming {
   word: Word; trains: string;
   /** For waiting: when it's done in milliseconds, if that's known, and whether it's still in a queue. */
   until: number | null; queued: boolean;
-  /** For started: from 0 to 1. */
-  done: number;
+  /** For started: from 0 to 1, and the number of its recipe. */
+  done: number; recipe?: number;
   /** For something planted: which one it is, its recipe, and what it still needs. One patch gives several things, and each is its own `Coming`. */
   patch?: { id: string; recipe: number; uses: [Key, number][] };
 }
@@ -28,7 +29,7 @@ export type Step = Base & (
   | { kind: 'gather' }
   | { kind: 'collect'; from: string; coming: boolean; about: boolean }
   | { kind: 'wait'; from: string; until: number | null; queued: boolean; about: boolean }
-  | { kind: 'finish'; word: Word; from: string; done: number; about: boolean }
+  | { kind: 'finish'; word: Word; from: string; done: number; about: boolean; recipe?: number }
   | { kind: 'make'; uses: [Key, number][]; about: boolean; recipe: number });
 
 /** Some of a step. */
@@ -65,8 +66,9 @@ export function createPlanner(book: Book, able = ANYONE) {
     return found;
   }
 
-  /** `saved` holds the recipes the player chose. They always come first. */
-  function plan(goals: Goal[], piles: Pile[], under: Coming[] = [], saved: Record<string, number> = {}): Step[] {
+  /** `saved` holds the recipes the player chose. They always come first. `belt` is the toolbelt, which is only used up to make a better tool. */
+  function plan(goals: Goal[], piles: Pile[], under: Coming[] = [], saved: Record<string, number> = {}, belt?: Pile): Step[] {
+    const worn = new Map(belt?.has);
     const pool = piles.map((p) => ({ ...p, has: new Map(p.has) }));
     const order = ['ready', 'wait', 'started'];
     const coming = under.map((c) => ({ ...c, left: c.quantity })).sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || (a.until ?? Infinity) - (b.until ?? Infinity) || 0);
@@ -167,7 +169,7 @@ export function createPlanner(book: Book, able = ANYONE) {
       const step = { stage: 1, key: c.key, quantity, ...NO_SKILL, ...(field && { field, trains: c.trains }), from: c.place, about: c.about };
       if (c.state === 'ready') add({ ...step, kind: 'collect', coming: true });
       else if (c.state === 'wait') add({ ...step, kind: 'wait', until: c.until, queued: c.queued });
-      else add({ ...step, kind: 'finish', word: c.word, done: c.done, trains: c.trains });
+      else add({ ...step, kind: 'finish', word: c.word, done: c.done, trains: c.trains, recipe: c.recipe });
       return 1;
     }
     /** Finds or makes some of an item. `held` is where the goal keeps what it has already, in case that can be planted to get more. */
@@ -260,8 +262,22 @@ export function createPlanner(book: Book, able = ANYONE) {
       return stage;
     }
 
+    /** What to take off the toolbelt for a craft, when there isn't another one to use. */
+    function comeOff(recipe: Recipe, crafts: number): Map<Key, number> {
+      const off = new Map<Key, number>();
+      for (const [u, n] of recipe.uses) {
+        const quantity = worn.size ? Math.min(worn.get(u) ?? 0, n * crafts - left(u)) : 0;
+        if (quantity <= 0 || !takesOff(recipe, u, book.tools)) continue;
+        off.set(u, quantity);
+        worn.set(u, worn.get(u)! - quantity);
+      }
+      return off;
+    }
     function make(k: Key, crafts: number, recipe: Recipe, path: Set<Key>): number {
-      const stage = getAll(recipe.uses.map(([u, n]) => [u, n * crafts]), new Set(path).add(k));
+      const off = comeOff(recipe, crafts);
+      const stage = getAll(recipe.uses.map(([u, n]): [Key, number] => [u, n * crafts - (off.get(u) ?? 0)]).filter(([, n]) => n > 0), new Set(path).add(k));
+      // Taken off as late as possible, because it's still in use until then.
+      if (belt) for (const [key, quantity] of off) add({ kind: 'collect', stage, key, quantity, ...NO_SKILL, from: belt.place, coming: false, about: false });
       const { average, sure } = givenBy(recipe, k);
       add({
         kind: 'make', stage, key: k, quantity: Math.floor(crafts * average + TINY), skill: recipe.skill, level: recipe.level, trains: recipe.trains,
@@ -313,7 +329,7 @@ function join(some: Share[], more: Share[]): Share[] {
 }
 
 /** Steps with the same one of these are the same step. A crop can start from different seeds, and one that's planted already takes less. */
-const idOf = (s: Step) => [s.stage, s.kind, s.key, 'from' in s ? s.from : '', s.kind === 'make' ? s.recipe : '', s.field ? `${s.field.ground.length > 0} ${s.kind === 'make' ? s.uses[0]?.[0] : ''}` : ''].join('|');
+const idOf = (s: Step) => [s.stage, s.kind, s.key, 'from' in s ? s.from : '', s.kind === 'make' || s.kind === 'finish' ? s.recipe : '', s.field ? `${s.field.ground.length > 0} ${s.kind === 'make' ? s.uses[0]?.[0] : ''}` : ''].join('|');
 
 /** Adds a step to one that's the same. */
 function addTo(old: Step, s: Step): void {

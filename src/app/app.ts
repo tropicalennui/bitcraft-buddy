@@ -1,14 +1,14 @@
 // Everything the app does between the relay, what's saved in this browser, and the screens.
 import type { Catalogue } from '../gamedata/items.ts';
 import type { Book } from '../planner/book.ts';
-import { addGoal, countAll, moveGoal, progress, removeGoal, setQuantity, settle } from '../planner/goals.ts';
+import { addFirst, addGoal, countAll, moveGoal, progress, removeGoal, setQuantity, settle } from '../planner/goals.ts';
 import { counted, readPrefs, type Prefs } from '../shared/inventory.ts';
 import type { AppState, Goal, GoalNow, Item, Live, Location, Snapshot } from '../shared/model.ts';
 import type { News as Heard } from '../source/follow.ts';
 import type { GameSource } from '../source/relay.ts';
 import type { Backup } from '../store/backup.ts';
 import type { Store } from '../store/store.ts';
-import { createGrind } from './grind.ts';
+import { createGrind, kitOf } from './grind.ts';
 import { holdHarvests, holdLate } from './late.ts';
 import { createPoller } from './poller.ts';
 import type { Tabs } from './tabs.ts';
@@ -37,7 +37,7 @@ export function createApp({ source, items, book, store, tabs, reload, dev = fals
   let late: ReturnType<typeof setTimeout> | undefined, pulse: ReturnType<typeof setTimeout> | undefined;
   let awake = 0;
   let live: Live | null = null, about = store.player()?.id, followed = '', unfollow = () => {};
-  const grind = createGrind(items, book, () => ({ skills: store.snapshot()?.skills, learned: live?.learned ?? null, hide: store.prefs().hide }));
+  const grind = createGrind(items, book, () => ({ skills: store.snapshot()?.skills, learned: live?.learned ?? null, kit: kitOf(store.snapshot(), store.prefs()), hide: store.prefs().hide }));
 
   const owned = () => {
     const snapshot = store.snapshot();
@@ -229,10 +229,11 @@ export function createApp({ source, items, book, store, tabs, reload, dev = fals
       if (!player) throw new Error('Nobody is logged in');
       return source.location(player);
     },
-    addGoal: async ({ type, id }: Which, quantity: number) => {
+    /** `first` puts it at the top. */
+    addGoal: async ({ type, id }: Which, quantity: number, first = false) => {
       const item = (await items()).find(type, id);
       if (!item) throw new Error('No such item');
-      return changeGoals((goals, have) => addGoal(goals, item, quantity, have));
+      return changeGoals((goals, have) => (first ? addFirst : addGoal)(goals, item, quantity, have));
     },
     changeGoal: (which: Which, quantity: number) => changeGoals((goals) => setQuantity(goals, which, quantity)),
     removeGoal: (which: Which) => changeGoals((goals) => removeGoal(goals, which)),

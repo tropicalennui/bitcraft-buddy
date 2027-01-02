@@ -44,6 +44,12 @@ export function addGoal(goals: Goal[], item: Item, quantity: number, owned: Map<
   return goals.map((g) => (g === old ? { ...g, quantity: Math.min(MOST_WANTED, base + quantity), finished: false } : g));
 }
 
+/** Adds it at the top, where it gets its materials first. */
+export function addFirst(goals: Goal[], item: Item, quantity: number, owned: Map<string, number> | null): Goal[] {
+  const all = addGoal(goals, item, quantity, owned);
+  return [...all.filter((g) => same(g, item)), ...removeGoal(all, item)];
+}
+
 /** Asking for more than a finished goal had starts it again. Asking for less leaves it finished. */
 export const setQuantity = (goals: Goal[], key: Key, quantity: number): Goal[] =>
   goals.map((g) => (same(g, key) ? { ...g, quantity, finished: g.finished && quantity <= g.quantity } : g));

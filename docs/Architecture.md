@@ -208,7 +208,7 @@ They come from the community [BitCraft_GameData](https://github.com/BitCraftTool
 | --- | --- | --- |
 | Items: names, tiers and rarities | `item_desc`, `cargo_desc` | `src/gamedata/items.ts` |
 | Buildings: names, and which ones are storage | `building_desc` | `src/gamedata/buildings.ts` |
-| Recipes, and where things are gathered | Those two, and `crafting_recipe_desc`, `extraction_recipe_desc`, `resource_desc`, `item_list_desc`, `skill_desc`, `building_type_desc`, `secondary_knowledge_desc`, and for crops `placeable_placement_desc`, `placeable_interaction_desc`, `placeable_growth_desc` | `src/gamedata/recipes.ts`, `src/gamedata/crops.ts` |
+| Recipes, and where things are gathered | Those two, and `crafting_recipe_desc`, `extraction_recipe_desc`, `resource_desc`, `item_list_desc`, `skill_desc`, `building_type_desc`, `secondary_knowledge_desc`, `tool_desc`, `equipment_desc`, and for crops `placeable_placement_desc`, `placeable_interaction_desc`, `placeable_growth_desc` | `src/gamedata/recipes.ts`, `src/gamedata/crops.ts` |
 
 Some things in there are easy to trip over:
 
@@ -219,6 +219,7 @@ Some things in there are easy to trip over:
 - **Bait and chum** aren't part of catching a fish. The game has one place that turns into another when it's baited, so we follow that back. Trophy fish in pods take several rounds of chum, so nothing is said about those.
 - **Planting isn't a recipe.** It's several tables: what you can put down, what you do to it, and what it turns into. `src/gamedata/crops.ts` follows those from seed to harvest, and makes one recipe for each crop, where one craft is one patch. A crop is anything that's planted, fertilised, watered and harvested. That leaves out rice, which works differently. These recipes have negative numbers, so they can't clash with a craft's.
 - **Whole plants** can't be got by players, so recipes that make or husk them are left out, and so are the developers' own recipes for anything a harvest gives.
+- **A tool's level isn't its tier.** When the game asks for a tier 3 Axe, it means level 3 in `tool_desc`, which is marked tier 2. We only use the level, and show the tool's name.
 - **Wild seeds** grow into the normal crop. Some only come once the whole wild plant is gone, which is in `resource_desc` and not with the rest of the gathering.
 
 ### After a game update
@@ -227,7 +228,7 @@ The data is fixed to one version, so a game update changes nothing until we move
 
 1. Change `COMMIT` in `src/gamedata/download.ts` to a newer commit from that project. Every browser then downloads the new version.
 2. Run the tests, then open the app. If the shape of the items has changed, it refuses the download instead of guessing. Recipes aren't checked as closely, so look at a few on Grind.
-3. If you also changed what we keep, raise the number in `recipes-11` in `src/gamedata/recipes.ts`, or `buildings-1` in `buildings.ts`. The items don't have a number yet, so add one to their name in `items.ts`.
+3. If you also changed what we keep, raise the number in `recipes-12` in `src/gamedata/recipes.ts`, or `buildings-1` in `buildings.ts`. The items don't have a number yet, so add one to their name in `items.ts`.
 
 ## How it plans
 
@@ -273,7 +274,7 @@ When there's more than one way to get something, the first of these that fits is
 
 **Simplest** is a rough score in `src/planner/book.ts`. It works up from what can be gathered: higher tiers, unlikely finds and tokens score worse, and every extra craft adds a little. So does gathering that uses up something the game data can't say how to get, like the thread for Uncharted Silk Cloth. Recipes you haven't learned score much worse. If we don't know what you've learned, that's every recipe that needs learning.
 
-**Recipes you can't make** are ones that need a higher skill, or something you haven't learned. The step is marked with what's missing, but never left out. When we don't know your skills or what you've learned, nothing is marked.
+**Recipes you can't make** are ones that need a higher skill, something you haven't learned, or a tool you don't have. A tool you only have to fetch doesn't count. The step is marked with what's missing, but never left out. When we don't know your skills, what you've learned or what's on your toolbelt, nothing is marked.
 
 - **With hiding off,** they can still be used. Too low a skill doesn't count against a recipe at all.
 - **With hiding on,** they're only used when there's no other way, or when you chose one yourself.
@@ -282,11 +283,24 @@ When there's more than one way to get something, the first of these that fits is
 
 **Going round in circles:** seeds grow into plants, and plants give back seeds. A recipe is never used if it needs something further up the same chain.
 
+### Tools you need
+
+Only tools on the toolbelt work, and each takes a level of skill to use. `src/planner/tools.ts` follows the game's own rules:
+
+- **Nothing is marked** when one on your toolbelt is good enough, or the work can be done by hand.
+- **If you have a good enough one somewhere else,** the step names it and says where it is, nearest first.
+- **If you don't,** it names the lowest one that will do. Clicking that puts the tool at the top of To Do, unless it's one that players can't make or gather.
+- **If your skill is too low** for even the lowest one, the step says which skill.
+
+**Making a better tool** often uses up the one before it. When that's on your toolbelt, the plan takes it off in the same stage as the craft, because you may need it until then. It doesn't when the craft takes a tool of that kind too, like a hammer made from a hammer. Nothing else ever uses what's on your toolbelt.
+
+Crafts you've started, and crops you're looking after or harvesting, are marked too. Hunting isn't, because the game data doesn't say what each animal takes.
+
 ### Stages
 
 Everything in a stage can be done before the next one starts.
 
-- **Collect** and **Wait** are always in stage 1, because nothing has to happen before them. So is a craft you've started but still have to work on.
+- **Collect** and **Wait** are always in stage 1, because nothing has to happen before them. The one exception is taking a tool off your toolbelt. So is a craft you've started but still have to work on.
 - **Make** goes in the stage after its last ingredient is ready.
 - **Gather** goes in the stage just before the craft that needs it. Seeds are the exception: they're gathered as early as possible, because that's how growing something starts. When several crafts need the same thing, it's all gathered in the first of those stages.
 - Fish that need **bait or chum** go in the stage after it's ready.

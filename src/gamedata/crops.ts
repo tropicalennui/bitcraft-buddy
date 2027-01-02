@@ -1,11 +1,11 @@
 import type { How } from '../shared/model.ts';
-import type { Given, Key, Patch, Recipe } from '../planner/book.ts';
+import type { Given, Key, Patch, Recipe, ToolNeed } from '../planner/book.ts';
 import type { Row } from './download.ts';
 import { key, list, type Stack, type Yield } from './rewards.ts';
 
 /** What can be put down, what you do to it after that, and what it turns into by itself. */
 export interface Planting { placing: Row[]; tending: Row[]; growing: Row[] }
-interface Reading { open: (stacks: Stack[]) => Map<Key, Yield>; needs: (r: Row) => [string, number]; trains: (r: Row) => string }
+interface Reading { open: (stacks: Stack[]) => Map<Key, Yield>; needs: (r: Row) => [string, number]; tool: (r: Row) => ToolNeed | undefined; trains: (r: Row) => string }
 
 /** What a planted crop needs, by what the game calls it. Other things you can put down, such as traps, need neither. */
 const HOW = new Map<unknown, How>([['Fertilizer', 'fertilise'], ['Water', 'water']]);
@@ -13,11 +13,11 @@ const HOW = new Map<unknown, How>([['Fertilizer', 'fertilise'], ['Water', 'water
 const GROUND = 'Fertile Ground';
 
 /** One kind of seed, from planting it to what the harvest gives. `stages` are what it's called in between. */
-interface Chain { id: number; seed: Key; seeds: number; skill: string; level: number; trains: string; then: [Key, number][]; how: How[]; stages: number[]; raw: Key[]; gives: Map<Key, Yield> }
+interface Chain { id: number; seed: Key; seeds: number; skill: string; level: number; tool: ToolNeed | undefined; trains: string; then: [Key, number][]; how: How[]; stages: number[]; raw: Key[]; gives: Map<Key, Yield> }
 
 const turnsInto = (x: unknown) => list<{ placeable_id: number }>(x)[0]?.placeable_id;
 
-function chainsFrom({ placing, tending, growing }: Planting, { open, needs, trains }: Reading): Chain[] {
+function chainsFrom({ placing, tending, growing }: Planting, { open, needs, tool, trains }: Reading): Chain[] {
   const tend = new Map(tending.filter((r) => HOW.has(r.verb_phrase)).map((r) => [Number(r.placeable_id), r]));
   const harvest = new Map(tending.filter((r) => r.verb_phrase === 'Harvest').map((r) => [Number(r.placeable_id), list<Stack>(r.on_destroy_yield)]));
   const grown = new Map(growing.map((r) => [Number(r.placeable_id), turnsInto(r.outcomes_v2)]));
@@ -35,7 +35,7 @@ function chainsFrom({ placing, tending, growing }: Planting, { open, needs, trai
     const last = grown.get(now ?? 0), crop = harvest.get(last ?? 0);
     if (!how.length || !last || !crop?.length) return [];
     const [skill, level] = needs(r);
-    return [{ id: Number(r.id), seed: key(seed), seeds: seed.quantity, skill, level, trains: improves, then, how, stages: [...stages, last], raw: crop.map(key), gives: open(crop) }];
+    return [{ id: Number(r.id), seed: key(seed), seeds: seed.quantity, skill, level, tool: tool(r), trains: improves, then, how, stages: [...stages, last], raw: crop.map(key), gives: open(crop) }];
   });
 }
 
@@ -61,6 +61,8 @@ export function cropsFrom(planting: Planting, reading: Reading): Crops {
     const gives = [...own.gives].filter(([k]) => k !== start.seed).map(([k, y]): [Key, Given] => [k, { average: y.average, sure: y.sure }]);
     crops.recipes.push({
       id, word: 'Plant', skill: start.skill, level: start.level, trains: start.trains, uses: [[start.seed, start.seeds], ...start.then], gives: Object.fromEntries(gives), station: GROUND, unpacks: false, learn: [],
+      // Looking after it and harvesting it take the same one.
+      ...(start.tool && { tool: start.tool }),
       grow: { crop, own: [own.seed, own.seeds], returns: back.average, how: start.how },
     });
     if (wild) crops.wild.add(wild.seed);

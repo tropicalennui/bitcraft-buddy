@@ -1,12 +1,12 @@
 import type { Word } from '../shared/model.ts';
-import type { Book, First, Found, Key, Source } from '../planner/book.ts';
+import type { Book, First, Found, Key, Source, Tool, ToolNeed } from '../planner/book.ts';
 import { cropsFrom, type Crops, type Planting } from './crops.ts';
 import { createKept, type Row } from './download.ts';
 import { createOpener, createOrBetter, key, list, type Stack } from './rewards.ts';
 import type { Shelf } from './shelf.ts';
 import { craftWord, gatherWord } from './words.ts';
 
-interface Tables extends Planting { items: Row[]; cargo: Row[]; lists: Row[]; crafting: Row[]; extraction: Row[]; resources: Row[]; skills: Row[]; stations: Row[]; knowledge: Row[] }
+interface Tables extends Planting { items: Row[]; cargo: Row[]; lists: Row[]; crafting: Row[]; extraction: Row[]; resources: Row[]; skills: Row[]; stations: Row[]; knowledge: Row[]; tools: Row[]; equipment: Row[] }
 
 /** Where things come from when the game data has no recipe for them. */
 const BY_TAG: Record<string, { skill: string; word: Word }> = { Animal: { skill: 'Hunting', word: 'Hunt' }, 'Trade Good': { skill: 'Merchanting', word: 'Buy' } };
@@ -25,6 +25,23 @@ function needs(r: Row, skillName: Names): [string, number] {
   if (!first) return ['', 0];
   const name = skillName.get(first.skill_id) ?? '';
   return name === 'ANY' ? ['', 0] : [name, first.level];
+}
+
+/** The game only ever looks at the first one. */
+function toolOf(r: Row): ToolNeed | undefined {
+  const [first] = list<{ tool_type: number; level: number }>(r.tool_requirements);
+  return first && r.allow_use_hands !== true ? [first.tool_type, first.level] : undefined;
+}
+
+/** Leaves out the developers' own, and any the game wouldn't let you use. */
+function toolsFrom({ items, tools, equipment }: Tables, skillName: Names): Tool[] {
+  const item = new Map(items.map((i) => [Number(i.id), i])), worn = new Map(equipment.map((e) => [Number(e.item_id), e.level_requirement as { skill_id: number; level: number } | null]));
+  const plain = (t: Tool) => item.get(Number(t.key.slice(5)))?.rarity === 'Common';
+  return tools.flatMap((t): Tool[] => {
+    const id = Number(t.item_id), use = worn.get(id), skill = use && skillName.get(use.skill_id);
+    if (!use || !item.has(id) || item.get(id)?.tag === 'DEVELOPER ITEM') return [];
+    return [{ key: `Item:${id}`, kind: Number(t.tool_type), level: Number(t.level), ...(skill && skill !== 'ANY' ? { skill, needs: use.level } : { skill: '', needs: 0 }) }];
+  }).sort((a, b) => a.level - b.level || Number(plain(b)) - Number(plain(a)));
 }
 
 function trainsOf(r: Row, skillName: Names): string {
@@ -46,12 +63,13 @@ function recipesFrom({ items, crafting, stations }: Tables, open: Open, skillNam
     const gives = orBetter(open(list<Stack>(r.crafted_item_stacks)));
     // Repairs and the like use up the item they make, so they're no way to get one.
     if (!uses.length || uses.some(([k]) => gives.has(k))) continue;
-    const [skill, level] = needs(r, skillName), id = Number(r.id), { plain, station } = stationOf(r, stationName), learn = list<number>(r.required_knowledges);
+    const [skill, level] = needs(r, skillName), id = Number(r.id), { plain, station } = stationOf(r, stationName), tool = toolOf(r), learn = list<number>(r.required_knowledges);
     const unpacks = String(r.name).startsWith('Unpack');
     recipes[id] = {
       id, word: craftWord(plain, { unpacks, passive: r.is_passive === true }), skill, level, trains: trainsOf(r, skillName), uses, unpacks, learn: learn.filter((k) => k !== CHEATING),
       ...(learn.includes(CHEATING) && { never: true }),
       ...(station && { station }),
+      ...(tool && { tool }),
       ...(r.is_passive === true && { seconds: Number(r.time_requirement) }),
       gives: Object.fromEntries([...gives].map(([k, y]) => [k, { average: y.average, sure: y.sure }])),
     };
@@ -88,9 +106,9 @@ function sourcesFrom({ extraction, resources }: Tables, makes: Book['makes'], op
   for (const r of extraction) {
     const found = list<{ item_stack: Stack; probability: number }>(r.extracted_item_stacks)
       .flatMap((e) => [...open([e.item_stack])].map(([k, y]) => ({ k, chance: Math.min(1, y.chance * e.probability), average: y.average * e.probability })));
-    const top = Math.max(0, ...found.map((f) => f.chance)), [skill, level] = needs(r, skillName), trains = trainsOf(r, skillName), first = firsts.get(Number(r.resource_id));
+    const top = Math.max(0, ...found.map((f) => f.chance)), [skill, level] = needs(r, skillName), trains = trainsOf(r, skillName), first = firsts.get(Number(r.resource_id)), tool = toolOf(r);
     for (const { k, chance, average } of found) {
-      const one: Source = { word: gatherWord(r.verb_phrase), skill, level, trains, main: chance >= top * MAIN, average, ...(first && { first }) };
+      const one: Source = { word: gatherWord(r.verb_phrase), skill, level, trains, main: chance >= top * MAIN, average, ...(first && { first }), ...(tool && { tool }) };
       if (chance > 0 && isBetter(one, sources[k])) sources[k] = one;
       usedUp.set(one, list<Stack>(r.consumed_item_stacks).map(key));
     }
@@ -135,8 +153,8 @@ function addFound({ recipes, makes, sources }: Pick<Book, 'recipes' | 'makes' | 
   for (const { r, k, average, found } of places(tables, open)) {
     if (!(wild.has(k) || rare.has(k)) || average <= (best.get(k) ?? 0)) continue;
     best.set(k, average);
-    const [skill, level] = needs(r, skillName);
-    sources[k] = wild.has(k) ? { word: gatherWord(r.verb_phrase), skill, level, trains: trainsOf(r, skillName), main: true, average, found } : { ...sources[k]!, found: { ...found, each: null } };
+    const [skill, level] = needs(r, skillName), tool = toolOf(r);
+    sources[k] = wild.has(k) ? { word: gatherWord(r.verb_phrase), skill, level, trains: trainsOf(r, skillName), main: true, average, found, ...(tool && { tool }) } : { ...sources[k]!, found: { ...found, each: null } };
   }
 }
 
@@ -145,7 +163,7 @@ export function toBook(tables: Tables): Book {
   const open = createOpener(items, lists), skillName = namesOf(skills);
   const things = [...items.map((i): [Key, Row] => [`Item:${Number(i.id)}`, i]), ...cargo.map((c): [Key, Row] => [`Cargo:${Number(c.id)}`, c])];
 
-  const crops = cropsFrom(tables, { open, needs: (r) => needs(r, skillName), trains: (r) => trainsOf(r, skillName) });
+  const crops = cropsFrom(tables, { open, needs: (r) => needs(r, skillName), tool: toolOf, trains: (r) => trainsOf(r, skillName) });
   const { recipes, makes } = recipesFrom({ ...tables, crafting: withoutPlants(tables.crafting, crops) }, open, skillName), sources = sourcesFrom(tables, makes, open, skillName);
   for (const r of crops.recipes) {
     recipes[r.id] = r;
@@ -159,17 +177,18 @@ export function toBook(tables: Tables): Book {
     tiers: Object.fromEntries(things.map(([k, row]) => [k, Math.max(0, Number(row.tier))])),
     currency: things.filter(([, row]) => row.tag === 'Currency').map(([k]) => k),
     crafts: Object.fromEntries(tables.crafting.map((r) => [Number(r.id), { actions: Number(r.actions_required) || 0, gives: list<Stack>(r.crafted_item_stacks).map((s): [Key, number] => [key(s), s.quantity]) }])),
-    skills: Object.fromEntries(skillName),
+    skills: Object.fromEntries(skillName), tools: toolsFrom(tables, skillName),
     knowledge: Object.fromEntries(knowledge.filter((n) => needed.has(Number(n.id))).map((n) => [Number(n.id), String(n.name)])),
   };
 }
 
 /** Change the number in the name whenever `Book` changes, so an older kept file isn't used. */
-export const createBook = (shelf: Shelf, get?: typeof fetch) => createKept(shelf, 'recipes-11', async (download) => {
+export const createBook = (shelf: Shelf, get?: typeof fetch) => createKept(shelf, 'recipes-12', async (download) => {
   // One at a time: the biggest is 12 MB, and there's no hurry.
   const items = await download('item_desc'), cargo = await download('cargo_desc'), lists = await download('item_list_desc');
   const extraction = await download('extraction_recipe_desc'), resources = await download('resource_desc'), skills = await download('skill_desc'), stations = await download('building_type_desc');
   const knowledge = await download('secondary_knowledge_desc');
+  const tools = await download('tool_desc'), equipment = await download('equipment_desc');
   const placing = await download('placeable_placement_desc'), tending = await download('placeable_interaction_desc'), growing = await download('placeable_growth_desc');
-  return toBook({ items, cargo, lists, extraction, resources, skills, stations, knowledge, placing, tending, growing, crafting: await download('crafting_recipe_desc') });
+  return toBook({ items, cargo, lists, extraction, resources, skills, stations, knowledge, tools, equipment, placing, tending, growing, crafting: await download('crafting_recipe_desc') });
 }, get);

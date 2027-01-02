@@ -6,6 +6,11 @@ export type Key = `${ItemType}:${number}`;
 /** `average` is for one craft. When it isn't `sure`, the result is random. */
 export interface Given { average: number; sure: boolean }
 
+/** The kind of tool something takes, by the game's number for it, and the lowest level that will do. That isn't the tool's tier. */
+export type ToolNeed = [kind: number, level: number];
+/** `needs` is the level of `skill` it takes to use one. */
+export interface Tool { key: Key; kind: number; level: number; skill: string; needs: number }
+
 export interface Recipe {
   id: number; word: Word; skill: string; level: number;
   /** The skill that improves by doing it, or empty. Crafts that run by themselves never improve one. */
@@ -18,6 +23,8 @@ export interface Recipe {
   seconds?: number;
   /** Only worth it when you already have the package. */
   unpacks: boolean;
+  /** Left out when it can be done by hand. */
+  tool?: ToolNeed;
   /** What has to be learned first, by its number in `Book.knowledge`. */
   learn: number[];
   /** Only for planting a crop. */
@@ -43,7 +50,7 @@ export interface Found { place: string; each: number | null; sure: boolean }
 export interface First { how: 'bait' | 'chum'; place: 'school' | 'spot'; uses: [Key, number][] }
 
 /** Gathering. `main` means it's what that place is for, and not a lucky extra. `average` is for one swing, or 0 when it isn't known. `trains` is the skill that improves. `hard` is when it uses up something we can't say how to get. */
-export interface Source { word: Word; skill: string; level: number; trains: string; main: boolean; average: number; first?: First; found?: Found; hard?: true }
+export interface Source { word: Word; skill: string; level: number; trains: string; main: boolean; average: number; first?: First; found?: Found; hard?: true; tool?: ToolNeed }
 
 export interface Book {
   recipes: Record<number, Recipe>;
@@ -59,6 +66,8 @@ export interface Book {
   knowledge: Record<number, string>;
   /** Names of the skills, by the game's numbers for them. */
   skills: Record<number, string>;
+  /** Every tool players can have, lowest first, and the plainest first of those. */
+  tools: Tool[];
   /** What every craft takes and gives, even ones the plan never uses, such as repairs. `actions` is how much work one is. */
   crafts: Record<number, { actions: number; gives: [Key, number][] }>;
 }

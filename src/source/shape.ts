@@ -70,7 +70,7 @@ export function toPersonalPlaces(x: unknown, nameOf: NameOf): Pick<Snapshot, 'pl
   const body = obj(x, 'inventory');
   const player = toPlayer(body.player);
   const places: Place[] = [];
-  const kit: Pick<Snapshot, 'wallet' | 'toolbelt'> = { wallet: [], toolbelt: [] };
+  const kit: Pick<Snapshot, 'wallet' | 'toolbelt'> = { wallet: [], toolbelt: null };
   for (const raw of list(body.inventories, 'inventory list')) {
     const inv = obj(raw, 'inventory');
     const category = text(inv.category, 'inventory category');

@@ -36,8 +36,8 @@ export interface Planted { id: string; what: number; until: number | null; missi
 /** What the live connection adds. `learned` and `planted` are null when they aren't known. */
 export interface Live { gear: Gear[]; professions: Stack[]; crafts: Record<string, LiveCraft>; learned: number[] | null; planted: Planted[] | null }
 
-/** One complete set, all fetched together. `at` is when it arrived, in milliseconds. `gone` lists claims that no longer exist. `skills` are levels by name, and `planted` is the last the live connection said. Both are left out when they aren't known. */
-export interface Snapshot { player: Player; places: Place[]; crafts: Craft[]; wallet: Stack[]; toolbelt: Stack[]; gone: string[]; at: number; skills?: Record<string, number>; planted?: Planted[] }
+/** One complete set, all fetched together. `at` is when it arrived, in milliseconds. `gone` lists claims that no longer exist. `skills` are levels by name, and `planted` is the last the live connection said. Both are left out when they aren't known, and `toolbelt` is null. */
+export interface Snapshot { player: Player; places: Place[]; crafts: Craft[]; wallet: Stack[]; toolbelt: Stack[] | null; gone: string[]; at: number; skills?: Record<string, number>; planted?: Planted[] }
 
 export interface Gear { wearing: boolean; items: Stack[] }
 
@@ -60,17 +60,20 @@ export interface Use { name: string; quantity: number; how?: How }
 /** Planted spots. `planted` is whether they're in the ground already, and `rounds` is how many times to plant and harvest. */
 export interface Patches { count: number; rounds: number; planted: boolean }
 
+/** Something you're missing, like "Carpentry 20", something to learn, or a tool. `at` is where you have it already, and `add` is a tool that can go on To Do instead. */
+export interface Need { what: string; at?: string; add?: Pick<Item, 'type' | 'id'> }
+
 /**
- * One line of Grind. `kind` is the group it's in, and `word` is what it says. `first` is what to do to each place before gathering there, or null. `needs` is what you're missing, like "Carpentry 20" or something to learn. `trains` is the skill that improves by doing it, or empty. `done` is only for a craft you've already started.
+ * One line of Grind. `kind` is the group it's in, and `word` is what it says. `first` is what to do to each place before gathering there, or null. `needs` is what you're missing. `trains` is the skill that improves by doing it, or empty. `done` is only for a craft you've already started.
  * `until` is when a wait ends, in milliseconds, or null when that isn't known.
  * `shares` is how much of it each goal needs, by keys like `Item:5`.
  * `found` is where to find something, or null. `each` is how many a whole one gives, or null when it's a rare find.
  * `patches` is only for crops.
- * `recipe` is the one used by a craft you haven't started, and `choice` is whether there are others.
+ * `recipe` is the one used by a craft, started or not, and `choice` is whether there are others.
  */
 export interface StepNow {
   stage: number; kind: 'gather' | 'collect' | 'make' | 'wait'; word: Word; item: Item; quantity: number;
-  trains: string; needs: string[]; from: string | null; station: string | null; uses: Use[]; about: boolean;
+  trains: string; needs: Need[]; from: string | null; station: string | null; uses: Use[]; about: boolean;
   first: { how: string; place: string; uses: { name: string; quantity: number }[] } | null;
   found: { place: string; each: number | null; sure: boolean } | null; patches: Patches | null;
   until: number | null; queued: boolean; done: number | null; recipe: number | null; choice: boolean;
@@ -80,10 +83,10 @@ export interface StepNow {
 /** One way to make something. `have` is null when it isn't known. `also` tells apart recipes that would otherwise look the same. */
 export interface Way {
   id: number; uses: { name: string; quantity: number; have: number | null }[]; makes: number; about: boolean;
-  needs: string[]; also: string;
+  needs: Need[]; also: string;
 }
 /** A recipe you've chosen for an item. */
-export interface Chosen { item: Item; recipe: number; uses: string[]; needs: string[] }
+export interface Chosen { item: Item; recipe: number; uses: string[]; needs: Need[] }
 
 /** A craft or crop you've started. `state` is `started` while it still needs something from you. `gives` has keys like `Item:5`. */
 export interface Started { id: string; state: 'started' | 'wait' | 'ready'; gives: string[] }

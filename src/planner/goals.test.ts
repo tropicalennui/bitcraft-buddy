@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Goal, Item, Place } from '../shared/model.ts';
 import type { Step } from './plan.ts';
-import { addGoal, countAll, moveGoal, progress, removeGoal, setQuantity, settle } from './goals.ts';
+import { addFirst, addGoal, countAll, moveGoal, progress, removeGoal, setQuantity, settle } from './goals.ts';
 
 const plank: Item = { type: 'Item', id: 1, name: 'Simple Plank', tier: 2, rarity: 'Common' };
 const pack: Item = { type: 'Cargo', id: 1, name: 'Plank Package', tier: 2, rarity: 'Common' };
@@ -64,4 +64,9 @@ test('raising a finished goal starts it again, unless you already have enough', 
   assert.deepEqual(settle(setQuantity(done, plank, 9), own(4)), [goal(plank, 9)]);
   assert.deepEqual(settle(setQuantity(done, plank, 9), own(20)), [goal(plank, 9, true)]);
   assert.deepEqual(settle(setQuantity(done, plank, 2), own(0)), [goal(plank, 2, true)]);
+});
+
+test('something added first goes to the top, even when it was there and finished', () => {
+  assert.deepEqual(addFirst([goal(pack, 4)], plank, 1, own(0)), [goal(plank, 1), goal(pack, 4)]);
+  assert.deepEqual(addFirst([goal(pack, 4), goal(plank, 1, true)], plank, 1, own(0)), [goal(plank, 1), goal(pack, 4)]);
 });

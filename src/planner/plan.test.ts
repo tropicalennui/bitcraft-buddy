@@ -12,7 +12,7 @@ const recipe = (id: number, gives: [number, number][], uses: [number, number][],
 function bookOf(recipes: Recipe[], more: Partial<Book> = {}): Book {
   const makes: Book['makes'] = {};
   for (const r of recipes) for (const g of Object.keys(r.gives) as Key[]) (makes[g] ??= []).push(r.id);
-  return { recipes: Object.fromEntries(recipes.map((r) => [r.id, r])), makes, crafts: {}, skills: {}, sources: { [k(1)]: trunks, [k(7)]: { ...trunks, main: false, average: 0.01 } }, tiers: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => [k(i), 1])), currency: [k(9)], knowledge: {}, patches: {}, ...more };
+  return { recipes: Object.fromEntries(recipes.map((r) => [r.id, r])), makes, crafts: {}, skills: {}, tools: [], sources: { [k(1)]: trunks, [k(7)]: { ...trunks, main: false, average: 0.01 } }, tiers: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => [k(i), 1])), currency: [k(9)], knowledge: {}, patches: {}, ...more };
 }
 const usual = [
   recipe(1, [[2, 6]], [[1, 1]]), recipe(2, [[3, 1]], [[2, 3]]), recipe(3, [[4, 10]], [[3, 1]]),
@@ -42,6 +42,18 @@ test("nothing is collected from what's on you, and the biggest pile comes first"
   assert.deepEqual(run(bookOf(usual), [goal(10, 1)], [pile('Chest', [[3, 1]]), pile('Bank', [[3, 2], [2, 1]]), pile('you', [[3, 1]])]),
     ['1 collect 3 x2 from Bank', '1 collect 2 x1 from Bank', '1 collect 3 x1 from Chest', '2 make 10 x1']);
   assert.deepEqual(run(bookOf(usual), [goal(4, 1)], [pile('you', [[3, 1]])]), ['1 make 4 x10']);
+});
+
+test('the tool on your toolbelt only goes into a better one, and comes off as late as it can', () => {
+  // Axe 20 and bolts go into axe 21, and axe 20 can also be scrapped. Hammer 30 makes hammer 31.
+  const axe = (id: number, kind: number, level: number) => ({ key: k(id), kind, level, skill: '', needs: 0 });
+  const book = bookOf([...usual, recipe(20, [[20, 1]], [[1, 5]]), recipe(21, [[21, 1]], [[20, 1], [4, 1]]), recipe(22, [[8, 1]], [[20, 1]]), recipe(30, [[30, 1]], [[1, 2]]), recipe(31, [[31, 1]], [[30, 1]], { tool: [2, 1] })],
+    { tools: [axe(20, 1, 1), axe(21, 1, 2), axe(30, 2, 1), axe(31, 2, 2)] });
+  const see = (id: number, piles: Pile[] = [], many = 1) => createPlanner(book).plan([goal(id, many)], piles, [], {}, pile('Toolbelt', [[20, 1], [30, 1]])).map(say);
+  assert.deepEqual(see(21), ['1 gather 1 x1', '2 make 2 x6', '3 make 3 x1', '4 make 4 x10', '5 collect 20 x1 from Toolbelt', '5 make 21 x1']);
+  assert.ok(!see(21, [pile('Bank', [[20, 1]])]).some((l) => l.includes('Toolbelt')), 'another one goes first');
+  assert.deepEqual(see(21, [], 2).filter((l) => / 20 /.test(l)), ['2 make 20 x1', '5 collect 20 x1 from Toolbelt'], 'there is only one to take off');
+  assert.deepEqual([see(8), see(31)].map((all) => all.filter((l) => l.includes('Toolbelt'))), [[], []], 'not for scrap, or when the craft needs it there');
 });
 
 test('collecting is always in the first stage, however late the craft', () => {

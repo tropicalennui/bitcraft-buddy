@@ -59,7 +59,7 @@ const pocketsOf = (rows: Row[]): unknown[] => rows.flatMap((r) => { if (!Array.i
 /** A player's own inventories are told apart by number. */
 const POCKETS = 0, TOOLBELT = 1, WALLET = 2;
 /** What's on you, and what's out in the world with you. The wallet and toolbelt belong to the profile, and never count as ingredients. */
-export function toCarried(tables: Tables, player: { id: string; name: string }, region: number, { nameOf }: Facts): { places: Place[]; wallet: Stack[]; toolbelt: Stack[] } {
+export function toCarried(tables: Tables, player: { id: string; name: string }, region: number, { nameOf }: Facts): { places: Place[]; wallet: Stack[]; toolbelt: Stack[] | null } {
   const all = inventoriesOf(tables), mine = all.get(player.id) ?? [];
   const numbered = (index: number) => toItems(pocketsOf(mine.filter((r) => r.inventory_index === index)), nameOf);
   const pockets = mine.find((r) => r.inventory_index === POCKETS);
@@ -72,7 +72,7 @@ export function toCarried(tables: Tables, player: { id: string; name: string }, 
     // One that's put away is always empty, because putting it away drops what's inside.
     return { id: inside[0] ? idOf(inside[0].entity_id) : id, group: 'ride', name: name.startsWith(prefix) && name.length > prefix.length ? name.slice(prefix.length) : name, region, items: toItems(pocketsOf(inside), nameOf) };
   });
-  return { places: [{ id: idOf(pockets.entity_id), group: 'you', name: 'Pockets', region, items: numbered(POCKETS) }, ...rides], toolbelt: numbered(TOOLBELT), wallet: numbered(WALLET) };
+  return { places: [{ id: idOf(pockets.entity_id), group: 'you', name: 'Pockets', region, items: numbered(POCKETS) }, ...rides], toolbelt: mine.some((r) => r.inventory_index === TOOLBELT) ? numbered(TOOLBELT) : null, wallet: numbered(WALLET) };
 }
 
 /** Town banks don't belong to a building. Everything else you can bank in is a claim's stash. */
