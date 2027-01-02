@@ -55,11 +55,12 @@ test('regions and claims decide what shows', () => {
     { id: '5', group: 'ride', name: 'Cart (I)', region: 4, items },
     { id: '6', group: 'house', name: 'Chest', region: 12, items: [] },
   ];
-  const ids = (prefs: object) => tracked(places, readPrefs(prefs)).map((p) => p.id).join('');
+  const ids = (prefs: object, here: number | null = null) => tracked({ places, player: { id: '1', name: 'Mosswick', region: here, online: null, lastActive: null } }, readPrefs(prefs)).map((p) => p.id).join('');
   assert.equal(ids({}), '12356');
   assert.equal(ids({ claims: [hollow] }), '123456');
   assert.equal(ids({ claims: [hollow], regions: [4] }), '125');
   assert.equal(ids({ claims: [hollow], regions: [9] }), '1345');
+  assert.equal(ids({ claims: [hollow], regions: [4] }, 9), '12345', 'where you are always shows');
   assert.deepEqual(regionsOf(places).map((r) => [r.region, r.has.join()]), [[4, 'bank'], [9, 'bank,claim']]);
   assert.deepEqual([setRegion([4], 9, true), setRegion([4, 9], 4, false), setRegion([4], 4, false)], [[4, 9], [9], [4]]);
   assert.equal(placeLabel(places[3], places), 'Ores, Maple Hollow');

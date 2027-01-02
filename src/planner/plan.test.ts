@@ -12,7 +12,7 @@ const recipe = (id: number, gives: [number, number][], uses: [number, number][],
 function bookOf(recipes: Recipe[], more: Partial<Book> = {}): Book {
   const makes: Book['makes'] = {};
   for (const r of recipes) for (const g of Object.keys(r.gives) as Key[]) (makes[g] ??= []).push(r.id);
-  return { recipes: Object.fromEntries(recipes.map((r) => [r.id, r])), makes, sources: { [k(1)]: trunks, [k(7)]: { ...trunks, main: false, average: 0.01 } }, tiers: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => [k(i), 1])), currency: [k(9)], knowledge: {}, patches: {}, ...more };
+  return { recipes: Object.fromEntries(recipes.map((r) => [r.id, r])), makes, crafts: {}, skills: {}, sources: { [k(1)]: trunks, [k(7)]: { ...trunks, main: false, average: 0.01 } }, tiers: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => [k(i), 1])), currency: [k(9)], knowledge: {}, patches: {}, ...more };
 }
 const usual = [
   recipe(1, [[2, 6]], [[1, 1]]), recipe(2, [[3, 1]], [[2, 3]]), recipe(3, [[4, 10]], [[3, 1]]),

@@ -60,6 +60,9 @@ function toItems(x: unknown, nameOf: NameOf): Stack[] {
   return [...items.values()];
 }
 
+/** The game puts the region something was made in at the top of its ID. Claims never move, so for them it's where they are. */
+const madeIn = (id: string): number => Number(BigInt(id) >> 56n);
+
 // A cart is never "on you", because the app can't tell whether it's close by.
 const GROUP_OF: Record<string, Group> = { pockets: 'you', bank: 'bank' };
 
@@ -79,7 +82,11 @@ export function toPersonalPlaces(x: unknown, nameOf: NameOf): Pick<Snapshot, 'pl
     let name = text(inv.name, 'inventory name');
     let region = player.region;
     const [, bank, bankRegion] = /^(.*) \((\d+)\)$/.exec(name) ?? [];
-    if (category === 'bank' && bank !== undefined) [name, region] = [bank, Number(bankRegion)];
+    if (category === 'bank') {
+      // A town bank says its region in its name. A claim's stash doesn't, and can be anywhere.
+      if (bank !== undefined) [name, region] = [bank, Number(bankRegion)];
+      else region = inv.claim_entity_id ? madeIn(entityId(inv.claim_entity_id)) : null;
+    }
     const mine = `${player.name}'s `;
     if (name.startsWith(mine) && name.length > mine.length) name = name.slice(mine.length);
     places.push({ id: entityId(inv.entity_id), group: GROUP_OF[category] ?? 'ride', name, region, items: toItems(inv.items, nameOf) });
@@ -89,17 +96,19 @@ export function toPersonalPlaces(x: unknown, nameOf: NameOf): Pick<Snapshot, 'pl
   return { player, places, ...kit };
 }
 
-export function toHousePlaces(x: unknown, nameOf: NameOf): Place[] {
+/** `region` is known even when there's nothing stored in the house. */
+export function toHousePlaces(x: unknown, nameOf: NameOf): { region: number | null; places: Place[] } {
   const body = obj(x, 'house');
-  if (body.status === 'noHouse') return [];
+  if (body.status === 'noHouse') return { region: null, places: [] };
   if (body.status !== 'ok') throw new Error('Relay sent an unexpected house status');
   const house = obj(body.house, 'house');
   const region = Number.isInteger(house.region) ? (house.region as number) : null;
-  return list(body.buildings, 'house storage list').map((raw) => {
+  const places = list(body.buildings, 'house storage list').map((raw) => {
     const b = obj(raw, 'house storage');
     const nickname = typeof b.nickname === 'string' && b.nickname ? b.nickname : null;
     return { id: entityId(b.entity_id), group: 'house' as const, name: nickname ?? text(b.name, 'storage name'), region, items: toItems(b.items, nameOf) };
   });
+  return { region, places };
 }
 
 function toClaim(x: unknown): Claim {

@@ -5,6 +5,7 @@ import { openStore, type Shelves } from '../store/store.ts';
 import { catalogue, slim } from '../gamedata/items.ts';
 import { defaultPrefs } from '../shared/inventory.ts';
 import type { Book } from '../planner/book.ts';
+import type { News as Heard } from '../source/follow.ts';
 import type { AppState, Claim, Live, Player, Snapshot, Stack, StepNow } from '../shared/model.ts';
 import { createApp, type News } from './app.ts';
 import type { Message, Tabs } from './tabs.ts';
@@ -20,7 +21,7 @@ const snapshot = (): Snapshot => ({ player: mosswick, at: Date.now(), places: [{
 
 const book: Book = {
   recipes: { 1: { id: 1, word: 'Fire', skill: 'Carpentry', level: 20, trains: 'Carpentry', uses: [['Cargo:5', 2]], gives: { 'Item:5': { average: 4, sure: true } }, unpacks: false, learn: [], station: 'Kiln', seconds: 60 } },
-  makes: { 'Item:5': [1] }, sources: { 'Cargo:5': { word: 'Chop', skill: 'Forestry', level: 1, trains: 'Forestry', main: true, average: 1 } }, tiers: { 'Item:5': 2, 'Cargo:5': 2 }, currency: [], knowledge: { 7: 'Tool Bundle' }, patches: {},
+  skills: {}, makes: { 'Item:5': [1] }, sources: { 'Cargo:5': { word: 'Chop', skill: 'Forestry', level: 1, trains: 'Forestry', main: true, average: 1 } }, tiers: { 'Item:5': 2, 'Cargo:5': 2 }, currency: [], knowledge: { 7: 'Tool Bundle' }, patches: {}, crafts: {},
 };
 const settle = () => new Promise((r) => setTimeout(r, 15));
 const plank = { type: 'Item', id: 5 } as const, crate = { type: 'Cargo', id: 5 } as const;
@@ -29,11 +30,12 @@ const plank = { type: 'Item', id: 5 } as const, crate = { type: 'Cargo', id: 5 }
 function browser(shelves: Shelves = memory(), recipes: Book = book) {
   const ears: ((m: Message<News>) => void)[] = [], asked: string[] = [], follows: string[] = [], reloads: number[] = [];
   const live: Live = { gear: [{ wearing: true, items: [] }], professions: [], crafts: {}, learned: null, planted: null };
-  const relay = { down: false, answer: snapshot };
+  /** `live` is whether the live connection works, and `down` is whether a refresh fails too. */
+  const relay = { live: true, down: false, answer: snapshot };
   const starts: (() => () => void)[] = [];
   const store = openStore(shelves);
-  /** Lets a test say when the live connection has news. */
-  const ear: { hear: (changed: (live: Live) => void) => void } = { hear: () => {} };
+  /** Lets a test say when the live connection has news, or is lost. */
+  const ear: { tell: (news?: Heard | null) => void } = { tell: () => {} };
   function open() {
     const me = ears.length;
     let state: AppState | undefined;
@@ -48,14 +50,21 @@ function browser(shelves: Shelves = memory(), recipes: Book = book) {
       source: {
         findPlayers: async () => [mosswick], findClaims: async () => [maple],
         load: async (id, claims) => { asked.push([id, ...claims.map((c) => c.id)].join()); if (relay.down) throw new Error('down'); return relay.answer(); },
-        follow: (p, changed) => { follows.push(`+${p.region}`); ear.hear(changed); queueMicrotask(() => changed(live)); return () => { follows.push(`-${p.region}`); }; },
+        follow: (p, claims, heard) => {
+          const what = [p.name, ...claims.map((c) => c.name)].join();
+          let on = true;
+          follows.push(`+${what}`);
+          ear.tell = (news = { snapshot: relay.answer(), live: { ...live } }) => { if (on) heard(news); };
+          queueMicrotask(() => { if (on) heard(relay.live ? { snapshot: relay.answer(), live } : null); });
+          return () => { on = false; follows.push(`-${what}`); };
+        },
         location: async () => { throw new Error('made-up failure'); },
       },
     });
     app.follow((s) => { state = s; });
     return { app, now: () => state!, lead: () => starts[me]() };
   }
-  return Object.assign(ear, { store, open, asked, follows, live, relay, reloads });
+  return { ear, store, open, asked, follows, live, relay, reloads };
 }
 /** One tab, leading, with the refresh stopped at the end so the test can finish. */
 async function start(t: { after(f: () => void): void }) {
@@ -66,33 +75,33 @@ async function start(t: { after(f: () => void): void }) {
   return { ...b, ...tab };
 }
 
-test('choosing a player fetches their things, and being forgotten clears everything', async (t) => {
+test('choosing a player shows their things, and being forgotten clears everything', async (t) => {
   const { app, store, now, asked, follows } = await start(t);
-  assert.deepEqual([asked, now().snapshot?.places[0].name, now().gear?.length], [[mosswick.id], 'Pockets', 1]);
+  assert.deepEqual([asked, now().snapshot?.places[0].name, now().gear?.length], [[], 'Pockets', 1], 'without a single refresh');
   app.savePrefs({ ...defaultPrefs(), sort: 'az', textSize: 20 });
   await app.addGoal(plank, 4);
   app.forget();
   await settle();
   assert.deepEqual([now().player, now().snapshot, now().gear, store.prefs(), store.goals(mosswick.id)], [null, null, null, defaultPrefs(), []]);
-  assert.deepEqual([asked.length, follows], [1, ['+4', '-4']]);
+  assert.deepEqual([asked.length, follows], [0, ['+Mosswick', '-Mosswick']]);
   await assert.rejects(app.location());
 });
 
-test('adding a claim refreshes straight away, and other settings do not', async (t) => {
-  const { app, asked } = await start(t);
+test('adding a claim follows it straight away, and other settings change nothing', async (t) => {
+  const { app, follows } = await start(t);
   app.savePrefs({ ...defaultPrefs(), sort: 'az' });
   await settle();
-  assert.equal(asked.length, 1);
+  assert.equal(follows.length, 1);
   app.savePrefs({ ...defaultPrefs(), claims: [maple] });
   await settle();
-  assert.deepEqual(asked, [mosswick.id, `${mosswick.id},${maple.id}`]);
+  assert.deepEqual(follows, ['+Mosswick', '-Mosswick', '+Mosswick,Maple Hollow']);
 });
 
 test('only the leading tab asks the relay, and every tab sees the answers', async () => {
   const b = browser(), first = b.open(), second = b.open(), rest = first.lead();
   second.app.choosePlayer(mosswick);
   await settle();
-  assert.deepEqual([b.asked.length, first.now().player?.name, second.now().snapshot?.places[0].name, second.now().gear?.length], [1, 'Mosswick', 'Pockets', 1]);
+  assert.deepEqual([b.follows.length, first.now().player?.name, second.now().snapshot?.places[0].name, second.now().gear?.length], [1, 'Mosswick', 'Pockets', 1]);
   await second.app.addGoal(plank, 10);
   await settle();
   assert.equal(first.now().goals[0].quantity, 10);
@@ -102,18 +111,54 @@ test('only the leading tab asks the relay, and every tab sees the answers', asyn
   rest();
   const stop = second.lead();
   await settle();
-  assert.deepEqual([b.asked.length, b.follows], [1, ['+4', '-4', '+4']], 'taking over carries on from the last refresh');
+  assert.deepEqual([b.asked, b.follows], [[], ['+Mosswick', '-Mosswick', '+Mosswick']]);
   stop();
 });
 
-test('failing to refresh keeps the last complete set, in every tab', async (t) => {
+test('something you move shows by itself, and ticks off what it finishes', async (t) => {
+  const { app, now, relay, asked, tell } = await start(t).then((s) => Object.assign(s, { tell: () => s.ear.tell() }));
+  await app.addGoal(plank, 4);
+  relay.answer = () => ({ ...snapshot(), places: [{ id: '1', group: 'you', name: 'Pockets', region: 4, items: [planks(4)] }] });
+  tell();
+  await settle();
+  assert.deepEqual([now().goals[0].have, now().goals[0].finished, asked], [4, true, []]);
+});
+
+test('without the live connection it refreshes each minute, and stops once the connection is back', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  const pass = async (ms: number) => { for (let i = 0; i <= ms; i += 1000) { t.mock.timers.tick(i ? 1000 : 0); for (let n = 0; n < 20; n++) await Promise.resolve(); } };
+  const b = browser(), tab = b.open(), oak = { id: '9007199254740998002', name: 'Oakrest', region: 9 };
+  t.after(tab.lead());
+  tab.app.choosePlayer(mosswick);
+  await pass(0);
+  tab.app.savePrefs({ ...defaultPrefs(), claims: [maple, oak] });
+  await pass(600_000);
+  assert.deepEqual(b.asked, []);
+  b.ear.tell(null);
+  assert.equal(b.store.snapshot()?.at, Date.now(), 'what we had was right until now');
+  await pass(0);
+  assert.deepEqual(b.asked, [`${mosswick.id},${maple.id}`], 'claims in other regions wait');
+  b.ear.tell(null);
+  await pass(59_000);
+  assert.equal(b.asked.length, 1, 'losing another connection changes nothing');
+  await pass(1000);
+  assert.equal(b.asked.length, 2);
+  b.ear.tell();
+  await pass(300_000);
+  assert.equal(b.asked.length, 2);
+});
+
+test('when nothing works, the last complete set stays, in every tab, until something does', async (t) => {
   mock.method(console, 'warn', () => {});
   t.after(() => mock.restoreAll());
-  const { app, now, relay, open } = await start(t), second = open();
+  const s = await start(t), { now, relay, open, ear } = s, second = open();
   relay.down = true;
-  app.savePrefs({ ...defaultPrefs(), claims: [maple] });
+  ear.tell(null);
   await settle();
   for (const s of [now(), second.now()]) assert.deepEqual([s.failing, s.snapshot?.places.length], [true, 1]);
+  ear.tell();
+  await settle();
+  for (const s of [now(), second.now()]) assert.equal(s.failing, false);
 });
 
 test('no room to save is shown as not live, not as a crash', async (t) => {
@@ -322,33 +367,34 @@ test("what's planted is kept for the next visit, until the live connection says 
   assert.deepEqual((next.now().grind as StepNow[]).map((s) => s.word), ['Wait']);
 });
 
-test('a harvest keeps counting until the inventory catches up, and brings the refresh forward', async (t) => {
+test('a harvest keeps counting until what it gave arrives, or half a minute has passed', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
   const pass = async (ms: number) => { for (let i = 0; i <= ms; i += 500) { t.mock.timers.tick(i ? 500 : 0); for (let n = 0; n < 20; n++) await Promise.resolve(); } };
   const b = browser(memory(), garden), { app, now, lead } = b.open(), at = (what: number) => ({ id: '1', what, until: null });
-  let tell = () => {};
   b.live.planted = [at(52)];
-  b.hear = (changed) => { tell = () => changed({ ...b.live }); };
   t.after(lead());
   app.choosePlayer(mosswick);
-  await pass(6000);
+  await pass(0);
   await app.addGoal(bulb, 10);
   const words = () => (now().grind as StepNow[]).map((s) => s.word);
-  tell();
-  await pass(6000);
+  await pass(300_000);
   assert.deepEqual(words(), ['Harvest']);
-  const before = b.asked.length;
-  b.live.planted = [];
-  tell();
-  await pass(0);
-  assert.deepEqual([words(), b.asked.length], [['Harvest'], before]);
-  await pass(6000);
-  assert.ok(b.asked.length > before, 'sooner than the full minute');
-  assert.deepEqual(words(), ['Harvest'], 'the relay is late');
+  // Nothing was heard for minutes, but what we had was still true.
+  const harvest = async () => { b.live.planted = []; b.ear.tell(); await pass(0); };
+  await harvest();
+  assert.deepEqual(words(), ['Harvest'], 'not there yet');
   b.relay.answer = () => ({ ...snapshot(), places: [{ id: '1', group: 'you', name: 'Pockets', region: 4, items: [planks(9)] }] });
-  await pass(6000);
-  assert.equal(now().snapshot?.planted?.length, 0);
-  assert.equal(now().goals[0].have, 9);
+  b.ear.tell();
+  await pass(0);
+  assert.deepEqual([now().snapshot?.planted?.length, now().goals[0].have], [0, 9]);
+  b.live.planted = [at(52)];
+  b.ear.tell();
+  await pass(0);
+  await harvest();
+  assert.equal(now().snapshot?.planted?.length, 1);
+  await pass(36_000);
+  assert.equal(now().snapshot?.planted?.length, 0, 'it went somewhere the app cannot see');
+  assert.deepEqual(b.asked, []);
 });
 
 test('a patch in the ground has no recipe to choose, and filling counts as gathering', async (t) => {
@@ -364,4 +410,29 @@ test('a patch in the ground has no recipe to choose, and filling counts as gathe
   const lines = now().grind as StepNow[];
   assert.deepEqual(lines.filter((s) => s.word === 'Plant').map((s) => [s.patches?.planted, s.choice]).sort(), [[false, true], [true, false]]);
   assert.deepEqual([...new Set(lines.filter((s) => s.word === 'Fill').map((s) => s.kind))], ['gather']);
+});
+
+test('once a refresh finds the region, the live connection is tried with it', async (t) => {
+  const b = browser(), tab = b.open();
+  b.relay.live = false;
+  t.after(tab.lead());
+  tab.app.choosePlayer(mosswick);
+  await settle();
+  await settle();
+  assert.deepEqual(b.follows, ['+Mosswick', '-Mosswick', '+Mosswick'], 'once, not each time');
+  // A refresh that doesn't say where you are doesn't make it forget.
+  b.relay.answer = () => ({ ...snapshot(), player: { ...mosswick, region: null } });
+  b.ear.tell();
+  await settle();
+  assert.equal(b.store.player()?.region, 4);
+});
+
+test("a craft left behind in another region doesn't count as just collected", async (t) => {
+  const { relay, ear, store } = await start(t);
+  const craft = { id: '8', recipe: 1, count: 1, place: 'Kiln', passive: true, finished: true, done: 1, gives: [planks(2)] };
+  relay.answer = () => ({ ...snapshot(), crafts: [craft] });
+  ear.tell();
+  relay.answer = () => ({ ...snapshot(), player: { ...mosswick, region: 9 } });
+  ear.tell();
+  assert.deepEqual(store.snapshot()?.crafts, []);
 });

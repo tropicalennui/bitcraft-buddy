@@ -1,6 +1,8 @@
-import type { Claim, Live, Location, Player, Snapshot } from '../shared/model.ts';
-import { createListen, liveQueries, toGearSets, toLearned, toLiveCrafts, toPlanted, toProfessions, type Listen } from './live.ts';
-import { toClaimPlaces, toCrafts, toHousePlaces, toLocation, toPersonalPlaces, toPlayerClaims, toPlayers, toSkills, type NameOf } from './shape.ts';
+import type { Claim, Location, Player, Snapshot } from '../shared/model.ts';
+import { createFollow, type News } from './follow.ts';
+import { createWatch, type Watch } from './mirror.ts';
+import type { Facts } from './rows.ts';
+import { toClaimPlaces, toCrafts, toHousePlaces, toLocation, toPersonalPlaces, toPlayerClaims, toPlayers, toSkills } from './shape.ts';
 
 /** Where live data comes from. A direct game connection could replace the relay later. */
 export interface GameSource {
@@ -8,9 +10,10 @@ export interface GameSource {
   findPlayers: (name: string) => Promise<Player[]>;
   /** Players' claims with this in their name. The ones that start with it come first, shortest first. */
   findClaims: (name: string) => Promise<Claim[]>;
+  /** Asks for everything at once. Only for when the live connection is down. */
   load: (playerId: string, claims: Claim[]) => Promise<Snapshot>;
-  /** Keeps one live connection open until the returned function is called. */
-  follow: (player: Player, changed: (live: Live) => void) => () => void;
+  /** Keeps the live connection open until the returned function is called. `heard` gets everything whenever something changes, and null when the connection is down. */
+  follow: (player: Player, claims: Claim[], heard: (news: News | null) => void) => () => void;
   /** Only call this while the profile is open: each call keeps the relay tracking the player for 15 minutes. */
   location: (player: Player) => Promise<Location>;
 }
@@ -18,6 +21,8 @@ export interface GameSource {
 const GAP_MS = 250;
 /** Levels rarely change, so they're asked for less often. */
 const SKILLS_MS = 5 * 60_000;
+/** How long to believe that a claim is gone, and how long to wait when that couldn't be told. */
+const GONE_MS = 5 * 60_000, UNSURE_MS = 20_000;
 /** The relay asks apps to keep what they fetch for at least a minute. */
 const KEEP_MS = 60_000;
 
@@ -30,8 +35,8 @@ function closestFirst<T extends { name: string }>(found: T[], text: string): T[]
   return found.sort((a, b) => Number(starts(b)) - Number(starts(a)) || a.name.length - b.name.length || a.name.localeCompare(b.name, 'en'));
 }
 
-export function createRelay({ base = 'https://relay.bitcraftsync.app', names, get = fetch, listen = createListen() }: {
-  base?: string; names: () => Promise<NameOf>; get?: typeof fetch; listen?: Listen;
+export function createRelay({ base = 'https://relay.bitcraftsync.app', facts, get = fetch, watch = createWatch() }: {
+  base?: string; facts: () => Promise<Facts>; get?: typeof fetch; watch?: Watch;
 }): GameSource {
   // The relay is a free community service, so requests are always spaced out.
   let nextSlot = 0;
@@ -81,12 +86,24 @@ export function createRelay({ base = 'https://relay.bitcraftsync.app', names, ge
       return [...found];
     };
   }
+  let checked = { claims: '', until: 0, answer: Promise.resolve<string[]>([]) };
+  /** Claims that aren't there are only believed to be gone once the region is ready. */
+  function goneFrom(claims: string[], region: number): Promise<string[]> {
+    const which = `${region}/${claims.join()}`;
+    if (checked.claims !== which || Date.now() >= checked.until) {
+      const mine = checked = { claims: which, until: Date.now() + GONE_MS, answer: isReady(region).then((ready) => {
+        if (!ready) throw new Error('The relay is still loading a region');
+        return claims;
+      }).catch((e) => { mine.until = Date.now() + UNSURE_MS; throw e; }) };
+    }
+    return checked.answer;
+  }
   const claimsWith = createSearch('/claim', toPlayerClaims), playersWith = createSearch('/player', toPlayers);
   return {
     findClaims: async (name) => closestFirst(await claimsWith(name), name),
     findPlayers: async (name) => closestFirst((await playersWith(name)).filter(startsWith(name)), name),
     load: async (id, claims) => {
-      const nameOf = await names();
+      const { nameOf } = await facts();
       const gone: string[] = [];
       // All or nothing: if either part fails, the caller keeps its last complete set.
       const [personal, house, crafts, ...stores] = await Promise.all([
@@ -105,22 +122,12 @@ export function createRelay({ base = 'https://relay.bitcraftsync.app', names, ge
       if (player.id !== id) throw new Error('Relay answered for a different player');
       const shared = stores.flatMap((s) => (s === null ? [] : toClaimPlaces(s, nameOf)));
       const skills = await skillsOf(id);
-      return { player, places: [...places, ...toHousePlaces(house, nameOf), ...shared], crafts: toCrafts(crafts, nameOf), wallet, toolbelt, gone, at: Date.now(), ...(skills && { skills }) };
+      // The same regions as the live connection: the one you're in, and the one your house is in.
+      const home = toHousePlaces(house, nameOf), unsure = player.region === null, regions = new Set([player.region, home.region]);
+      const shown = [...places.filter((p) => p.group !== 'bank' || unsure || (p.region !== null && regions.has(p.region))), ...home.places, ...shared.filter((p) => unsure || p.region === player.region)];
+      return { player, places: shown, crafts: toCrafts(crafts, nameOf), wallet, toolbelt, gone, at: Date.now(), ...(skills && { skills }) };
     },
-    follow: (player, changed) => {
-      if (player.region === null) return () => {};
-      let on = true;
-      const stop = listen(player.region, liveQueries(player.id), (tables) => {
-        names().then((nameOf) => {
-          if (!on) return;
-          changed({
-            gear: toGearSets(tables, nameOf), professions: toProfessions(tables, nameOf),
-            crafts: toLiveCrafts(tables.passive_craft_state ?? []), learned: toLearned(tables.knowledge_secondary_state), planted: toPlanted(tables),
-          });
-        }).catch((e) => console.warn(`Live update skipped: ${e instanceof Error ? e.message : e}`));
-      });
-      return () => { on = false; stop(); };
-    },
+    follow: createFollow(watch, { facts, gone: goneFrom }),
     location: async (player) => {
       const [session, home] = await Promise.all([request(`/bitme/session/${player.id}`), homeRegion(player)]);
       const here = toLocation(session);

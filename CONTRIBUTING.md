@@ -112,14 +112,14 @@ Say you want Grind to show how long each craft takes.
 5. **Test it,** in `src/app/app.test.ts`. The Grind tests there show how, with a made-up recipe.
 6. **Show it** on the screen, and look at it with bigger text and in a narrow window.
 
-If it changes what `src/gamedata/recipes.ts` keeps, also raise the number in `recipes-9` at the bottom, so browsers don't use their old copy.
+If it changes what `src/gamedata/recipes.ts` keeps, also raise the number in `recipes-11` at the bottom, so browsers don't use their old copy.
 
 ## Easy to get wrong
 
 - **IDs are too big for normal numbers.** Player, claim and building IDs have to stay as text, or they change without warning.
 - **Items and cargo are numbered separately,** so item 5 and cargo 5 are different things. Always keep the type with the number.
 - **Starting a craft uses up all its ingredients straight away.** What it makes only appears once it's collected, so uncollected crafts count as on their way.
-- **Only one tab refreshes and holds the live connection,** and shares what it hears with the others. `src/app/tabs.ts` decides which. Searches and your location are asked for by the tab you're using.
+- **Only one tab holds the live connection,** and shares what it hears with the others. `src/app/tabs.ts` decides which. Searches and your location are asked for by the tab you're using.
 
 ## Screens
 

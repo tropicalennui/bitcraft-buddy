@@ -5,13 +5,16 @@ import type { Shelf } from './shelf.ts';
 const COMMIT = 'fcf048c9f886782a82f6923b83dcfecb626ac93e';
 const url = (file: string) => `https://raw.githubusercontent.com/BitCraftToolBox/BitCraft_GameData/${COMMIT}/static/${file}.json`;
 
+/** After a failed download, how long before trying again. */
+const AGAIN_MS = 30_000;
+
 export type Row = Record<string, unknown>;
 export type Download = (file: string) => Promise<Row[]>;
 
 /** Loads one prepared file, making it from the originals the first time. */
 export function createKept<T>(shelf: Shelf, name: string, make: (download: Download) => Promise<T>, get: typeof fetch = fetch): () => Promise<T> {
   const file = `${name}-${COMMIT.slice(0, 12)}`;
-  let loading: Promise<T> | null = null;
+  let loading: Promise<T> | null = null, failedAt: number | null = null;
   const download: Download = async (part) => {
     const res = await get(url(part), { signal: AbortSignal.timeout(120_000) });
     if (!res.ok) throw new Error(`Game data download answered ${res.status}`);
@@ -34,6 +37,9 @@ export function createKept<T>(shelf: Shelf, name: string, make: (download: Downl
     await shelf.write(file, JSON.stringify(made)).catch((e) => console.warn(`Game data could not be kept: ${e instanceof Error ? e.message : e}`));
     return made;
   });
-  // A failed download is forgotten, so the next refresh tries again.
-  return () => (loading ??= load().catch((e) => { loading = null; throw e; }));
+  // A failed download is forgotten after a while, so it's tried again, but not with every change.
+  return () => {
+    if (failedAt !== null && Date.now() - failedAt >= AGAIN_MS) loading = failedAt = null;
+    return loading ??= load().catch((e) => { failedAt = Date.now(); throw e; });
+  };
 }

@@ -19,7 +19,7 @@
   const more = $derived(others.length && !everywhere ? { label: `Show other regions (${others.length})`, show } : null);
 
   async function find(name: string) {
-    const all = byRegion(await findClaims(name), prefs.regions.length ? prefs.regions : home === null ? [] : [home]);
+    const all = byRegion(await findClaims(name), home === null ? prefs.regions : [...prefs.regions, home]);
     if (name === typed.trim()) far = all.far;
     return [...all.near.slice(0, MOST_SHOWN), ...(everywhere ? all.far.slice(0, MOST_SHOWN) : [])];
   }

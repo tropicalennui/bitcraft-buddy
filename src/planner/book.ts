@@ -57,6 +57,10 @@ export interface Book {
   currency: Key[];
   /** Names of the things recipes need you to learn. */
   knowledge: Record<number, string>;
+  /** Names of the skills, by the game's numbers for them. */
+  skills: Record<number, string>;
+  /** What every craft takes and gives, even ones the plan never uses, such as repairs. `actions` is how much work one is. */
+  crafts: Record<number, { actions: number; gives: [Key, number][] }>;
 }
 
 /** What the player can make, as far as that's known. */

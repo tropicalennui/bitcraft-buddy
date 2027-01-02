@@ -32,10 +32,10 @@ test('an incomplete answer is an error, never an empty inventory', () => {
 });
 
 test('house storage, and having no house', () => {
-  assert.deepEqual(toHousePlaces({ status: 'noHouse', house: null, buildings: [] }, nameOf), []);
+  assert.deepEqual(toHousePlaces({ status: 'noHouse', house: null, buildings: [] }, nameOf), { region: null, places: [] });
   const house = { entity_id: '9007199254740995001', name: 'Home', region: 4 };
   const buildings = [{ entity_id: '9007199254740995002', name: 'Chest', nickname: null, items: [log] }, { entity_id: '9007199254740995003', name: 'Chest', nickname: 'Gems', items: [] }];
-  assert.deepEqual(toHousePlaces({ status: 'ok', house, buildings }, nameOf).map((p) => p.name), ['Chest', 'Gems']);
+  assert.deepEqual(toHousePlaces({ status: 'ok', house, buildings }, nameOf).places.map((p) => p.name), ['Chest', 'Gems']);
 });
 
 test('claim storage keeps the claim with each place', () => {

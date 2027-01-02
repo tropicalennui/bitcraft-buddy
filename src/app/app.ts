@@ -3,7 +3,8 @@ import type { Catalogue } from '../gamedata/items.ts';
 import type { Book } from '../planner/book.ts';
 import { addGoal, countAll, moveGoal, progress, removeGoal, setQuantity, settle } from '../planner/goals.ts';
 import { counted, readPrefs, type Prefs } from '../shared/inventory.ts';
-import type { AppState, Goal, GoalNow, Item, Live, Location, Planted, Snapshot } from '../shared/model.ts';
+import type { AppState, Goal, GoalNow, Item, Live, Location, Snapshot } from '../shared/model.ts';
+import type { News as Heard } from '../source/follow.ts';
 import type { GameSource } from '../source/relay.ts';
 import type { Backup } from '../store/backup.ts';
 import type { Store } from '../store/store.ts';
@@ -16,29 +17,25 @@ import type { Tabs } from './tabs.ts';
 export interface News { of: string | undefined; live: Live | null; failing: boolean }
 type Which = Pick<Item, 'type' | 'id'>;
 
-/** Whether the crafts that run by themselves are different ones from last time. */
-const otherCrafts = (snapshot: Snapshot | null, live: Live) =>
-  !!snapshot && snapshot.crafts.filter((c) => c.passive && !c.missing).map((c) => c.id).sort().join() !== Object.keys(live.crafts).sort().join();
-
-/** Whether anything was planted, harvested, or moved on a stage. Not knowing what was there before doesn't count. */
-function otherPlants(before: Planted[] | null | undefined, now: Planted[] | null): boolean {
-  const all = (planted: Planted[]) => planted.map((p) => `${p.id} ${p.what}`).sort().join();
-  return !!before && !!now && all(before) !== all(now);
-}
+/** How often to look again at something that's gone but hasn't arrived anywhere yet. */
+const LATE_MS = 5000;
 
 export function createApp({ source, items, book, store, tabs, reload, dev = false }: {
   source: GameSource; items: () => Promise<Catalogue>; book: () => Promise<Book>; store: Store; tabs: Tabs<News>; reload: () => void; dev?: boolean;
 }) {
   const screens = new Set<(state: AppState) => void>();
   let failing = false, leading = false, telling = false;
-  /** Whether what's saved as planted has matched the live connection. Until then, something gone may have been harvested long ago. */
-  let sure = false;
-  let live: Live | null = null, about = store.player()?.id, followed = '', asked = '', unfollow = () => {};
+  /** Whether the live connection is working. Until it has spoken, something gone may have been collected long ago. */
+  let up = false, polling = false;
+  /** Whether following started without knowing the player's region. */
+  let lost = false;
+  let late: ReturnType<typeof setTimeout> | undefined;
+  let live: Live | null = null, about = store.player()?.id, followed = '', unfollow = () => {};
   const grind = createGrind(items, book, () => ({ skills: store.snapshot()?.skills, learned: live?.learned ?? null, hide: store.prefs().hide }));
 
   const owned = () => {
     const snapshot = store.snapshot();
-    return snapshot && countAll(counted(snapshot.places, store.prefs()));
+    return snapshot && countAll(counted(snapshot, store.prefs()));
   };
   function look(): Pick<AppState, 'snapshot' | 'goals' | 'grind'> {
     const snapshot = store.snapshot(), goals = store.goals(store.player()?.id ?? ''), steps = grind.steps(goals, snapshot, store.prefs(), live);
@@ -74,17 +71,10 @@ export function createApp({ source, items, book, store, tabs, reload, dev = fals
     if (player?.id !== about) {
       about = player?.id;
       live = null;
-      sure = false;
       failing = false;
     }
     if (player) void grind.load().then((changed) => { if (changed) tell(); });
     if (leading) {
-      // A new player or claim shouldn't wait for the next refresh.
-      const want = player ? `${player.id}/${claimsNow()}` : '';
-      if (want !== asked) {
-        asked = want;
-        poller.follow(player?.id ?? null);
-      }
       tune();
     }
     tell();
@@ -94,55 +84,80 @@ export function createApp({ source, items, book, store, tabs, reload, dev = fals
     tabs.post({ kind: 'changed' });
     catchUp();
   }
-  /** The first refresh can arrive before the live connection does. Then what's planted is added to it, or checked against it. */
-  function pair({ planted }: Live) {
-    const snapshot = store.snapshot();
-    if (!snapshot || !planted || otherPlants(snapshot.planted, planted)) return;
-    sure = true;
-    if (snapshot.planted) return;
-    // It's saved with the next refresh anyway, so it's no loss if there's no room.
-    try { store.saveSnapshot({ ...snapshot, planted }); } catch { /* full */ }
+  /** Saves a new set. True when something in it is late: it's gone from one place, and hasn't arrived in another. */
+  function keep({ snapshot, live: now }: { snapshot: Snapshot; live: Live | null }, before: Snapshot | null): boolean {
+    const region = snapshot.player.region ?? store.player()?.region ?? null, fresh = { ...snapshot, player: { ...snapshot.player, region } };
+    // What you left behind in another region isn't late.
+    const last = before?.player.region === region ? before : null, steady = up && !!last;
+    const set = holdLate(last, fresh, grind.gives);
+    const planted = now?.planted ? (steady ? holdHarvests(last, fresh, now.planted, grind.harvest) : now.planted) : before?.planted;
+    store.savePlayer(fresh.player);
+    // Kept with the rest, so what's in the ground still counts while the page reloads.
+    store.saveSnapshot({ ...set, ...(planted && { planted }) });
+    saveGoals();
+    return set.crafts.some((c) => c.missing) || !!planted?.some((p) => p.missing);
   }
-  /** Keeps the live connection on the right player and region. */
-  function tune() {
-    const player = store.player();
-    const want = leading && player && player.region !== null ? `${player.id}@${player.region}` : '';
-    if (want === followed) return;
-    unfollow();
-    followed = want;
-    unfollow = want ? source.follow(player!, (fresh) => {
-      // The first answer after opening or taking over may already differ from the last refresh.
-      const plants = otherPlants((live ?? store.snapshot())?.planted, fresh.planted);
-      const moved = live ? JSON.stringify(fresh.crafts) !== JSON.stringify(live.crafts) : otherCrafts(store.snapshot(), fresh);
-      live = fresh;
-      pair(fresh);
-      if (moved || plants) poller.soon();
-      spread();
-      tell();
-    }) : () => {};
-  }
-  const poller = createPoller((id) => source.load(id, store.prefs().claims), (fresh, id) => {
-    // Another tab may have changed the player while this was on its way.
-    if (store.player()?.id !== id) return;
-    failing = !fresh;
-    if (fresh) {
-      try {
-        const last = store.snapshot(), set = holdLate(last, fresh, grind.gives), now = live?.planted;
-        store.savePlayer(fresh.player);
-        // Kept with the rest, so what's in the ground still counts while the page reloads.
-        const planted = now ? (sure ? holdHarvests(last, fresh, now, grind.harvest) : now) : last?.planted;
-        store.saveSnapshot({ ...set, ...(planted && { planted }) });
-        sure = !!now;
-        if (set.crafts.some((c) => c.missing) || planted?.some((p) => p.missing)) poller.soon();
-        saveGoals();
-      } catch (e) {
-        // Usually no room left. The last complete set is still there.
-        failing = true;
-        console.warn(`Could not save the refresh: ${e instanceof Error ? e.message : String(e)}`);
-      }
+  function tryKeep(heard: Parameters<typeof keep>[0], last: Snapshot | null): boolean {
+    try {
+      failing = false;
+      return keep(heard, last);
+    } catch (e) {
+      // Usually no room left. The last complete set is still there.
+      failing = true;
+      console.warn(`Could not save what's new: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
     }
+  }
+  /** Everything from the live connection, or null when it's down. Then the refresh takes over until it's back. */
+  function hear(news: Heard | null, id: string) {
+    if (store.player()?.id !== id) return;
+    clearTimeout(late);
+    const last = store.snapshot();
+    if (!news) {
+      // Nothing had changed until now, or we'd have heard.
+      if (up && last) try { store.saveSnapshot({ ...last, at: Date.now() }); } catch { /* full */ }
+      up = false;
+      if (polling) return;
+      polling = true;
+      poller.follow(id, store.next());
+      return;
+    }
+    if (polling) poller.follow(null);
+    polling = lost = false;
+    // While it's working, what we had was still true a moment ago.
+    const waiting = tryKeep(news, up && last ? { ...last, at: news.snapshot.at } : last);
+    up = true;
+    live = news.live;
+    if (waiting) late = setTimeout(() => hear({ ...news, snapshot: { ...news.snapshot, at: Date.now() } }, id), LATE_MS);
     changed();
     spread();
+  }
+  /** Keeps the live connection on the right player and claims. It finds the region by itself. */
+  function tune() {
+    const player = store.player(), want = leading && player ? `${player.id}/${claimsNow()}` : '';
+    if (want === followed) return;
+    unfollow();
+    clearTimeout(late);
+    followed = want;
+    lost = player?.region == null;
+    up = polling = false;
+    poller.follow(null);
+    unfollow = want ? source.follow(player!, store.prefs().claims, (news) => hear(news, player!.id)) : () => {};
+  }
+  /** Claims in other regions wait until you're there. */
+  const claimsHere = () => {
+    const region = store.player()?.region ?? null;
+    return store.prefs().claims.filter((c) => region === null || c.region === null || c.region === region);
+  };
+  const poller = createPoller((id) => source.load(id, claimsHere()), (fresh, id) => {
+    // Another tab may have changed the player while this was on its way.
+    if (store.player()?.id !== id) return;
+    if (!fresh) failing = true;
+    else if (tryKeep({ snapshot: fresh, live: null }, store.snapshot())) poller.soon();
+    changed();
+    spread();
+    // The live connection couldn't tell which region to follow, but now we know.
+    if (fresh && lost && store.player()?.region != null) { followed = ''; tune(); }
   }, (at) => {
     // Only saves a request after a reload, so it's no loss if there's no room for it.
     try { store.saveNext(at); } catch { /* full */ }
@@ -160,10 +175,6 @@ export function createApp({ source, items, book, store, tabs, reload, dev = fals
   tabs.post({ kind: 'hello' });
   tabs.lead(() => {
     leading = true;
-    const player = store.player();
-    asked = player ? `${player.id}/${claimsNow()}` : '';
-    // Carries on from the last refresh, whichever tab made it.
-    poller.follow(player?.id ?? null, store.next());
     const rest = poller.watch();
     catchUp();
     return () => {

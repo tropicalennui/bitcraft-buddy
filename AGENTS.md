@@ -16,7 +16,7 @@ Write everything for a public reader, including commit messages and pull request
 ## Details
 
 - When a change affects how the app works, update `docs/Architecture.md` in the same pull request. That includes the timings and limits it lists.
-- Plain `JSON.parse` corrupts the 64-bit IDs in WebSocket messages. Use `parseRow` in `src/source/live.ts`.
+- Plain `JSON.parse` corrupts the 64-bit IDs in WebSocket messages. Use `parseRow` in `src/source/mirror.ts`.
 - `src/planner/` stays pure: no network, storage or clock access.
 - Never ask the relay on a timer from a component, except for the location while the profile is open.
 - The page may only connect to the sites in the content policy in `ui/index.html`. The dev container may only reach the ones in `scripts/dev.sh`. Ask before adding to either.

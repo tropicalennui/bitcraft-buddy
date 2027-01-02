@@ -63,7 +63,7 @@ relay ──► source ──► app ──► ui
 | `src/gamedata/` | Downloads the game's recipes and items, and keeps the parts we need |
 | `src/planner/` | Works out the steps. Only calculates: no network, storage or clock |
 | `src/store/` | Saves the To Do list and settings in the browser, and reads backup files |
-| `src/app/` | Joins it all together: refreshing, and sharing between tabs |
+| `src/app/` | Joins it all together: saving what's new, falling back to refreshing, and sharing between tabs |
 | `src/shared/` | The shapes everything uses, in `model.ts`, and helpers for inventories and for data that hasn't been checked yet |
 | `src/server/` | Hands out the page while developing. The app never depends on it |
 | `ui/` | The screens. They reach everything else through `ui/api.ts` |
@@ -100,50 +100,63 @@ The versions are in `package.json` and `.devcontainer/Containerfile`. Only Svelt
 
 ## Live data
 
-It comes from the relay at `relay.bitcraftsync.app`, in two ways, and only while the app is open:
+It comes from the relay at `relay.bitcraftsync.app`, and only while the app is open:
 
-- **The refresh** asks for everything you own, once a minute.
-- **The live connection** stays open, and the relay says when something changes. It only covers the few things we ask about.
+- **The live connection** stays open, and the relay says when something changes. Almost everything comes from here.
+- **The refresh** asks for everything you own at once. It's the backup, once a minute, for when the live connection is down.
 
-| What you see | Where it comes from | How soon it changes |
+| What you see | Table on the live connection | In a refresh |
 | --- | --- | --- |
-| Pockets, bank, deployables, wallet and toolbelt | Refresh: `/player/:id/inventory` | Up to a minute |
-| House storage | Refresh: `/player/:id/housing` | Up to a minute |
-| Claim storage | Refresh: `/claim/:id/inventory`, for each claim you follow | Up to a minute |
-| Crafts you have in stations, and how far along they are | Refresh: `/player/:id/crafts` | Up to a minute |
-| Skill levels | `/player/:id/skills`, during a refresh | Every 5 minutes |
-| When a passive craft started, and whether it's queued, going or done | Live connection: `passive_craft_state` | Within seconds |
-| Equipment, presets and Professions items | Live connection: `equipment_state` and `equipment_preset_state` | Within seconds |
-| Recipes you've learned | Live connection: `knowledge_secondary_state` | Within seconds |
-| Crops you've planted, and when they're ready | Live connection: `placeable_state` and `placeable_growth_timer` | Within seconds |
-| The countdown while you wait | Worked out from the start time and the recipe | Every second |
+| The region you're in | `user_region_state`, in the `global` database | `/player/:id/inventory` |
+| Pockets, bank, stashes, wallet and toolbelt | `inventory_state` | `/player/:id/inventory` |
+| Deployables | `deployable_collectible_state`, `deployable_state_v2` and `inventory_state` | `/player/:id/inventory` |
+| House storage | `player_housing_state`, `dimension_description_state`, then `building_state` and `inventory_state` for each room | `/player/:id/housing` |
+| Claim storage | `claim_state`, `building_state` and `inventory_state` | `/claim/:id/inventory`, for each claim |
+| Names you give storage | `building_nickname_state` | With the storage |
+| Crafts in stations | `passive_craft_state` and `progressive_action_state` | `/player/:id/crafts` |
+| Equipment, presets and Professions items | `equipment_state` and `equipment_preset_state` | Not in it |
+| Skill levels | `experience_state` | `/player/:id/skills` |
+| Recipes you've learned | `knowledge_secondary_state` | Not in it |
+| Crops you've planted, and when they're ready | `placeable_state` and `placeable_growth_timer` | Not in it |
+
+A few things are always asked for separately:
+
+| What you see | Where it comes from | How often |
+| --- | --- | --- |
 | Location | `/bitme/session/:id`, only while your profile is open | Every 15 seconds |
 | Players and claims you search for | `/player?name=` and `/claim?name=` | When you pause typing |
+| Whether a claim that's missing is really gone | `/cache-health`, only while a claim you follow is missing | Every 5 minutes at most |
 
-### The refresh
+The countdown while you wait is worked out from the start time and the recipe. Skill levels are worked out from your points, with the game's own sum, in `src/source/levels.ts`.
 
-Inventories, house, crafts and claims are fetched as one set, and nothing changes on screen until all of it has arrived. Otherwise, something you move from your bank to your pockets could be counted twice, or not at all.
+### Which regions
 
-When the live connection reports a change to your passive crafts, or to what you've planted, the next refresh is brought forward. Other changes on it show up without one.
+Each region has its own database and port, and only knows about itself. The app follows:
 
-For example, making bricks in the Kiln:
+- **The region you're in,** or were last in. When you travel, it switches by itself.
+- **The region your house is in,** if that's another one. Only your house and your bank there.
 
-1. **You start it.** The live connection says so, and the app refreshes early. The clay is gone and the craft is listed, so Grind says **Wait**.
-2. **It counts down.** This doesn't ask the relay for anything.
-3. **It finishes.** The live connection says so, and Grind says **Collect**.
-4. **You collect it.** The craft is gone, so the app refreshes early. The bricks can take a moment to arrive, so until they do, Grind keeps the craft for up to 30 seconds. `src/app/late.ts` does this.
+Storage in other regions isn't shown. Claims you follow in other regions wait until you're there.
 
 ### The live connection
 
-There's one, to the player's region. Each region has its own port. `src/source/live.ts` looks after it.
+`src/source/mirror.ts` keeps a copy of the rows we ask for, for one database. `follow.ts` decides which databases to connect to and what to ask, and `rows.ts` turns the rows into places and crafts.
 
-What you've planted is saved with each refresh, so it still counts while the page reloads. The live connection is ahead of your inventory, so planting and harvesting only count from the next refresh, which is brought forward. If a harvest is gone but hasn't reached your inventory yet, it's kept for up to 30 seconds, like a craft. Both are in `src/app/late.ts`. Everything you've put down in the world is listed, such as nets, but only crops are used so far.
+- **The first answer has column names, and changes don't.** A change is the old row and the new one, as bare lists in the same order as the answer. So the app learns the order from the answer, each time it connects.
+- **It never guesses.** If a change doesn't fit, or it's the first row of a table that was empty, the app asks for everything again on the same connection. That gives labelled rows. If it keeps happening, it waits longer each time.
+- **Some questions depend on earlier answers,** such as what's in each room of a house. Nothing is shown until all of them are answered.
+- **The screens change once a second at most,** however much is happening.
+- **Members' personal stashes** are in a claim's buildings too. They're left out of the question, so the app never gets them.
 
-Changes arrive without column names, so the app doesn't read them. It asks for everything again on the same connection, which gives complete rows.
+When you collect a craft or harvest a crop, what it gave can arrive a moment later. Until it does, Grind keeps it for up to 30 seconds, so it never looks like you have neither. `src/app/late.ts` does this. Everything you've put down in the world is listed, such as nets, but only crops are used so far.
+
+### The refresh
+
+Inventories, house, crafts and claims are fetched as one set, and nothing changes on screen until all of it has arrived. Otherwise, something you move from your bank to your pockets could be counted twice, or not at all. It stops as soon as the live connection is back.
 
 ### Several tabs
 
-- **One tab leads.** It does the refresh and holds the live connection, and tells the others what it hears. More tabs never mean more refreshes.
+- **One tab leads.** It holds the live connection, or does the refresh when that's down, and tells the others what it hears. More tabs never mean more questions.
 - **The one you're looking at takes over** after 2 seconds, because browsers slow down hidden tabs.
 - **Searches and location are separate.** The tab you're using asks for those itself.
 
@@ -155,13 +168,14 @@ The relay is a free community service, and its [guide for tools](https://relay.b
 
 | Limit | Now | Where |
 | --- | --- | --- |
-| Time between refreshes | 1 minute | `EVERY_MS` in `src/app/poller.ts` |
+| Time between refreshes, only while the live connection is down | 1 minute | `EVERY_MS` in `src/app/poller.ts` |
 | Shortest time between early refreshes | 5 seconds | `SOONEST_MS` in `src/app/poller.ts` |
 | Wait after a failed refresh | 30 seconds, doubling up to 5 minutes | `RETRY_MS` and `SLOWEST_MS` in `src/app/poller.ts` |
-| Wait after losing the live connection | The same | `RETRY_MS` and `SLOWEST_MS` in `src/source/live.ts` |
-| Checking the live connection still works | Every 5 minutes | `CHECK_MS` in `src/source/live.ts` |
+| Wait after losing the live connection | The same | `RETRY_MS` and `SLOWEST_MS` in `src/source/mirror.ts` |
+| Asking the live connection for everything again, to check it still works | Every 5 minutes | `CHECK_MS` in `src/source/mirror.ts` |
+| Live connections | 2, or 3 if your house is in another region | `src/source/follow.ts` |
 | Space between one tab's requests | A quarter of a second | `GAP_MS` in `src/source/relay.ts` |
-| Time between asking for skill levels | 5 minutes | `SKILLS_MS` in `src/source/relay.ts` |
+| Shortest time between asking for skill levels, only while the live connection is down | 5 minutes | `SKILLS_MS` in `src/source/relay.ts` |
 | Reusing a search's answer when you type more | 1 minute | `KEEP_MS` in `src/source/relay.ts` |
 | Time between asking for your location | 15 seconds | `ui/every.ts` |
 | Claims you can follow | 10 | `MOST_CLAIMS` in `src/shared/inventory.ts` |
@@ -172,13 +186,13 @@ There's no refresh button.
 
 | Problem | What the app does |
 | --- | --- |
-| Part of a refresh fails, or the answer isn't what we expect | Keeps the last complete set, says how old it is, and tries again later |
-| Only the skill levels fail | Keeps the last ones it had. If there aren't any, Grind can't say which skills are too low |
+| The live connection drops, or says something we don't expect | Refreshes once a minute until it's back |
+| The refresh fails too | Keeps the last complete set, says how old it is, and tries again later |
+| Only the skill levels fail in a refresh | Keeps the last ones it had. If there aren't any, Grind can't say which skills are too low |
 | A claim was deleted | Leaves it out and carries on. A region that's still loading can make claims look deleted, so it checks with `/cache-health` first |
-| The live connection drops | Reconnects later. The refresh carries on |
 | Showing a refresh or your location goes wrong | Leaves a message in the browser's console, and carries on refreshing |
-| You reload the page | Reconnects, but waits until the next refresh was due |
-| Recipes don't download | Grind says so, and it tries again after the next refresh |
+| You reload the page | Shows the last complete set until it has reconnected |
+| Recipes don't download | Grind says so, and it tries again after 30 seconds, once something changes. Your inventory still shows |
 | The browser runs out of room | Keeps the last complete set, and says the data isn't live |
 | The browser is too old, or won't save anything | Says so instead of starting |
 
@@ -191,6 +205,7 @@ They come from the community [BitCraft_GameData](https://github.com/BitCraftTool
 | Kept as | Made from | In |
 | --- | --- | --- |
 | Items: names, tiers and rarities | `item_desc`, `cargo_desc` | `src/gamedata/items.ts` |
+| Buildings: names, and which ones are storage | `building_desc` | `src/gamedata/buildings.ts` |
 | Recipes, and where things are gathered | Those two, and `crafting_recipe_desc`, `extraction_recipe_desc`, `resource_desc`, `item_list_desc`, `skill_desc`, `building_type_desc`, `secondary_knowledge_desc`, and for crops `placeable_placement_desc`, `placeable_interaction_desc`, `placeable_growth_desc` | `src/gamedata/recipes.ts`, `src/gamedata/crops.ts` |
 
 Some things in there are easy to trip over:
@@ -210,7 +225,7 @@ The data is fixed to one version, so a game update changes nothing until we move
 
 1. Change `COMMIT` in `src/gamedata/download.ts` to a newer commit from that project. Every browser then downloads the new version.
 2. Run the tests, then open the app. If the shape of the items has changed, it refuses the download instead of guessing. Recipes aren't checked as closely, so look at a few on Grind.
-3. If you also changed what we keep, raise the number in `recipes-9` in `src/gamedata/recipes.ts`. The items don't have a number yet, so add one to their name in `items.ts`.
+3. If you also changed what we keep, raise the number in `recipes-11` in `src/gamedata/recipes.ts`, or `buildings-1` in `buildings.ts`. The items don't have a number yet, so add one to their name in `items.ts`.
 
 ## How it plans
 
@@ -307,7 +322,7 @@ Grind can be narrowed down by To Do item, action and skill. `src/shared/filter.t
 | `crafting.goals.` and the player's ID | Their To Do list. Each player has their own | Yes, for the player you follow |
 | `crafting.prefs` | Settings, including claims you follow and recipes you chose | Yes |
 | `crafting.snapshot` | The last complete set, so there's something to show straight away | No |
-| `crafting.next` | When the next refresh is due | No |
+| `crafting.next` | When the relay may next be asked for a refresh | No |
 
 Recipes and items are too big for that, so they're in the browser's cache, as `crafting-game-data`. Losing them only means downloading them again.
 
@@ -326,6 +341,7 @@ Recipes and items are too big for that, so they're in the browser's cache, as `c
 | Which recipe is the simplest | `src/planner/book.test.ts` |
 | Filtering Grind | `src/shared/filter.test.ts` |
 | Reading the relay's answers | `src/source/shape.test.ts`, `relay.test.ts` and `live.test.ts` |
+| The live connection, and what's made from it | `src/source/mirror.test.ts`, `follow.test.ts` and `levels.test.ts` |
 | Reading the game's recipes and crops | `src/gamedata/recipes.test.ts` |
 | Timing of refreshes | `src/app/poller.test.ts` |
 | Several parts together, or several tabs | `src/app/app.test.ts`, which has a pretend browser and relay |

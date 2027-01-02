@@ -27,12 +27,15 @@ test('tabs opened together download once, and later visits not at all', async ()
   assert.equal(asked, 2, 'a damaged copy is fetched again');
 });
 
-test('a failed download is tried again, and storage that refuses is not a failure', async (t) => {
+test('a failed download is tried again after a while, and storage that refuses is not a failure', async (t) => {
   mock.method(console, 'warn', () => {});
   t.after(() => mock.restoreAll());
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
   let status = 500;
   const load = createKept(shelf(true).s, 'things-1', async (download) => (await download('thing_desc')).length, (async () => new Response('[{"id":1}]', { status })));
   await assert.rejects(load(), /500/);
   status = 200;
+  await assert.rejects(load(), /500/, 'not straight away');
+  t.mock.timers.tick(30_000);
   assert.equal(await load(), 1);
 });

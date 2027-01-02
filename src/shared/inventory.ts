@@ -1,4 +1,4 @@
-import type { Claim, Group, Place, Stack } from './model.ts';
+import type { Claim, Group, Place, Snapshot, Stack } from './model.ts';
 import { fields, isExact, isWhole, list } from './unchecked.ts';
 
 export type Order = 'none' | 'az' | 'za' | 'most' | 'least';
@@ -57,13 +57,13 @@ export function readPrefs(x: unknown): Prefs {
 
 const REGIONAL = new Set<Group>(['bank', 'house', 'claim']);
 
-/** The places you've chosen to follow. What's with you always shows, whichever region you're in. */
-export const tracked = (places: Place[], { regions, claims }: Prefs): Place[] => places.filter((p) =>
+/** The places you've chosen to follow. What's with you always shows, and so does everything in the region you're in. */
+export const tracked = ({ places, player }: Pick<Snapshot, 'places' | 'player'>, { regions, claims }: Prefs): Place[] => places.filter((p) =>
   (!p.claim || claims.some((c) => c.id === p.claim!.id))
-  && (!REGIONAL.has(p.group) || !regions.length || p.region === null || regions.includes(p.region)));
+  && (!REGIONAL.has(p.group) || !regions.length || p.region === null || p.region === player.region || regions.includes(p.region)));
 
 /** The places whose contents count towards crafting. */
-export const counted = (places: Place[], prefs: Prefs): Place[] => tracked(places, prefs).filter((p) => !prefs.skip.includes(p.id));
+export const counted = (snapshot: Pick<Snapshot, 'places' | 'player'>, prefs: Prefs): Place[] => tracked(snapshot, prefs).filter((p) => !prefs.skip.includes(p.id));
 
 /** Regions where you keep things, and what's there. */
 export function regionsOf(places: Place[]): { region: number; has: Group[] }[] {
