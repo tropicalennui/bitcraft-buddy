@@ -19,8 +19,13 @@ test('places are grouped and named', () => {
     bag('wagon', "Mosswick's Cart (I)", [], 3), bag('toolbelt', 'Toolbelt', [log], 4), bag('wallet', 'Wallet', [log], 5),
   ] }, nameOf);
   assert.deepEqual(places.map((p) => [p.group, p.name, p.region]), [['you', 'Pockets', 4], ['bank', 'Regional Bank', 9], ['ride', 'Cart (I)', 4]]);
-  assert.deepEqual([wallet.length, toolbelt.length], [1, 1]);
+  assert.deepEqual([wallet.length, toolbelt?.length], [1, 1]);
   assert.deepEqual(places[0].items, [{ type: 'Item', id: 7, name: 'Item 7', quantity: 12 }]);
+});
+
+test("a toolbelt that isn't there isn't an empty one", () => {
+  const belt = (...more: object[]) => toPersonalPlaces({ player, inventories: [bag('pockets', 'Pockets', [], 1), ...more] }, nameOf).toolbelt;
+  assert.deepEqual([belt(), belt(bag('toolbelt', 'Toolbelt', [], 2))], [null, []]);
 });
 
 test('an incomplete answer is an error, never an empty inventory', () => {

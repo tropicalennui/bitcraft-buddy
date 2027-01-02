@@ -15,6 +15,7 @@ export const pictures = {
   tick: '<path d="M5 12.5l5 5L19 7"/>',
   up: '<path d="M12 20V5M5 12l7-7 7 7"/>',
   down: '<path d="M12 4v15M5 12l7 7 7-7"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
   shut: '<path d="M6 6l12 12M18 6L6 18"/>',
   fold: '<path d="M9 5l7 7-7 7"/>',
   gather: '<circle cx="10" cy="10" r="6"/><path d="M15 15l6 6"/>',

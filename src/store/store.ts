@@ -46,7 +46,7 @@ export function openStore(shelves: Shelves) {
     // A set saved by an older version may be missing parts, and the next refresh replaces it anyway.
     snapshot(): Snapshot | null {
       const s = get(`${NAME}snapshot`) as Snapshot | null;
-      return s?.player && s.places && s.wallet && s.toolbelt && s.gone && s.crafts ? s : null;
+      return s?.player && s.places && s.wallet && 'toolbelt' in s && s.gone && s.crafts ? s : null;
     },
     prefs: (): Prefs => readPrefs(get(`${NAME}prefs`)),
     goals: (player: string): Goal[] => readGoals(get(GOALS + player)),

@@ -24,7 +24,7 @@ const book = toBook({
   skills: [{ id: 1, name: 'ANY' }, { id: 5, name: 'Mining' }, { id: 6, name: 'Smithing' }],
   stations: [{ id: 21, name: 'Kiln' }],
   knowledge: [{ id: 9, name: 'Tool Bundle' }, { id: 10, name: 'A Good Story' }],
-  placing: [], tending: [], growing: [],
+  tools: [], equipment: [], placing: [], tending: [], growing: [],
 });
 
 test('random outputs are opened up, with their averages', () => {
@@ -43,6 +43,23 @@ test('crafts say which station they need, and its tier when a basic one is too l
 test('a better rarity is as good as the plain one, but not the other way round', () => {
   assert.deepEqual(book.recipes[2].gives['Item:5'], { average: 1, sure: true });
   assert.equal(book.recipes[2].gives['Item:6'].average, 0.3);
+});
+
+test('work says which tool it takes, unless it can be done by hand, and the developers keep theirs', () => {
+  const takes = (tool_type: number, level: number, more = {}) => ({ tool_requirements: [{ tool_type, level, power: 1 }], ...more });
+  const tool = (item_id: number, level: number) => ({ item_id, tool_type: 2, level }), use = (item_id: number, skill_id: number, level: number) => ({ item_id, level_requirement: { skill_id, level } });
+  const { recipes, sources, tools } = toBook({
+    ...nothing, skills: [{ id: 1, name: 'ANY' }, { id: 6, name: 'Smithing' }],
+    items: [item(1, 'Ore'), item(2, 'Ingot'), item(11, 'Good Hammer', { rarity: 'Rare' }), item(12, 'Good Hammer'), item(13, 'Old Hammer'), item(14, 'Cheat Hammer', { tag: 'DEVELOPER ITEM' }), item(15, 'Stage Hammer')],
+    crafting: [craft(1, [stack(1, 1)], [stack(2, 1)], takes(2, 3)), craft(2, [stack(1, 1)], [stack(2, 1)], takes(2, 3, { allow_use_hands: true })), craft(3, [stack(1, 1)], [stack(2, 1)])],
+    extraction: [{ id: 1, extracted_item_stacks: [{ item_stack: stack(1, 1), probability: 1 }], ...takes(4, 1) }],
+    tools: [tool(11, 3), tool(12, 3), tool(13, 1), tool(14, 9), tool(15, 2)], equipment: [use(11, 6, 20), use(12, 6, 20), use(13, 1, 1), use(14, 1, 1), { item_id: 15, level_requirement: null }],
+  });
+  assert.deepEqual([1, 2, 3].map((id) => recipes[id].tool), [[2, 3], undefined, undefined]);
+  assert.deepEqual(sources['Item:1'].tool, [4, 1]);
+  assert.deepEqual(tools, [
+    { key: 'Item:13', kind: 2, level: 1, skill: '', needs: 0 }, { key: 'Item:12', kind: 2, level: 3, skill: 'Smithing', needs: 20 }, { key: 'Item:11', kind: 2, level: 3, skill: 'Smithing', needs: 20 },
+  ], 'lowest first, then the plainest');
 });
 
 test('recipes that use up what they make are left out', () => {
@@ -71,7 +88,7 @@ test("a skill only counts as improved when there's experience in it, which there
   assert.deepEqual([book.sources['Item:1'].trains, book.sources['Item:9'].trains], ['Mining', 'Hunting']);
 });
 
-const nothing = { items: [], cargo: [], lists: [], crafting: [], extraction: [], resources: [], skills: [], stations: [], knowledge: [], placing: [], tending: [], growing: [] };
+const nothing = { items: [], cargo: [], lists: [], crafting: [], extraction: [], resources: [], skills: [], stations: [], knowledge: [], tools: [], equipment: [], placing: [], tending: [], growing: [] };
 const pick = (probability: number, ...items: object[]) => ({ probability, items });
 
 test('a random reward can hold another one', () => {

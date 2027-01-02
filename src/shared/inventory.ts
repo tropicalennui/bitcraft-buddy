@@ -1,4 +1,4 @@
-import type { Claim, Group, Place, Snapshot, Stack } from './model.ts';
+import type { Claim, Group, Need, Place, Snapshot, Stack } from './model.ts';
 import { fields, isExact, isWhole, list } from './unchecked.ts';
 
 export type Order = 'none' | 'az' | 'za' | 'most' | 'least';
@@ -7,6 +7,9 @@ export type Order = 'none' | 'az' | 'za' | 'most' | 'least';
  * `recipes` holds the recipe you've chosen for an item, by keys like `Item:5`. `hide` leaves out the ones you can't make.
  */
 export interface Prefs { sort: Order; own: Record<string, Order>; off: Group[]; textSize: number; regions: number[]; claims: Claim[]; skip: string[]; recipes: Record<string, number>; hide: boolean }
+
+/** A tool you only have to go and get doesn't stop you. */
+export const canMake = (needs: Need[]) => needs.every((n) => n.at);
 
 export const GROUPS: Record<Group, string> = {
   you: 'On you', ride: 'Deployables', bank: 'Banks', house: 'Player Housing', claim: 'Claim storage',

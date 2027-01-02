@@ -49,4 +49,4 @@
   </div>
 {/if}
 {#if professions.length}<div class="part"><h3>Professions</h3><Cells items={professions} plain /></div>{/if}
-{#if snapshot?.toolbelt.length}<div class="part"><h3>Toolbelt</h3><Cells items={snapshot.toolbelt} plain /></div>{/if}
+{#if snapshot?.toolbelt?.length}<div class="part"><h3>Toolbelt</h3><Cells items={snapshot.toolbelt} plain /></div>{/if}

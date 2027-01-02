@@ -69,6 +69,7 @@ One simple outline style, all drawn for this app. Never use the game's own. Each
 | Tick | Finished, or what you're wearing |
 | Yellow triangle | Warning |
 | Padlock | You can't do this yet |
+| Plus | Add it to To Do |
 | Eye | Everything is shown. With a line through it, some things are hidden |
 | Clock | Waiting |
 

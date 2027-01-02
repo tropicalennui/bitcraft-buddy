@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Item, Snapshot, Way } from '../src/shared/model.ts';
+  import { canMake } from '../src/shared/inventory.ts';
   import { waysToMake } from './api.ts';
   import Icon from './Icon.svelte';
   import Needs from './Needs.svelte';
@@ -10,7 +11,7 @@
   // What you own changes with each refresh.
   const all = $derived.by(() => { void snapshot; return waysToMake(item); });
   // The one in use always shows, so it never looks like nothing is chosen.
-  const ways = $derived(hide ? all.filter((w) => !w.needs.length || w.id === now) : all);
+  const ways = $derived(hide ? all.filter((w) => canMake(w.needs) || w.id === now) : all);
   const hidden = $derived(all.length - ways.length);
   /** Twice as many as fit without scrolling. */
   const MANY = 11;

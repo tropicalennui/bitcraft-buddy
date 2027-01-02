@@ -90,7 +90,7 @@ test('part of a field is whole patches, and one in the ground stays as it is', (
 });
 
 test('a harvest is made whole at the end, with how many rounds it takes', () => {
-  const book = { recipes: { [-1]: bulbs }, makes: {}, crafts: {}, skills: {}, sources: {}, patches: {}, tiers: {}, currency: [], knowledge: {} };
+  const book = { recipes: { [-1]: bulbs }, makes: {}, sources: {}, patches: {}, tiers: {}, currency: [], knowledge: {}, skills: {}, crafts: {}, tools: [] };
   const full = inFull(planted(3), book);
   assert.deepEqual([full.quantity, full.field?.rounds], [112, 3]);
   const plain: Step = { kind: 'gather', stage: 1, key: k(4), quantity: 1.5, skill: '', level: 0, trains: '', shares: [] };

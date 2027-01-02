@@ -90,6 +90,10 @@ section { padding: 28px 28px 48px; width: calc(100% - 52px); max-width: 1100px; 
 /* The space goes after the amount, so a label that wraps lines up with the text above it. */
 .many:has(+ .needs) { margin-right: 6px; }
 .needs svg { width: 1em; height: 1em; color: var(--orange); }
+button.needs { min-height: 30px; background: none; text-align: left; }
+button.needs:hover { border-color: var(--yellow); }
+/* Already on To Do. */
+button.needs[aria-disabled=true] { border-style: dashed; border-color: var(--orange); cursor: default; }
 #grind .stage { color: var(--soft); margin-top: 24px; }
 .swap, .eye { width: 44px; padding: 0; display: grid; place-items: center; background: none; border: 1px solid #7b5cea; border-radius: 8px; }
 .step .swap { min-height: 36px; margin: -4px 0; }
