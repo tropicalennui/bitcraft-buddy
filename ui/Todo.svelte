@@ -5,13 +5,13 @@
   import { changeGoal, moveGoal, removeGoal } from './api.ts';
   import AddGoal from './AddGoal.svelte';
   import Icon from './Icon.svelte';
-  import { amount, rarity, tier } from './items.ts';
+  import { amount, called, rarity, tier } from './items.ts';
+  import { say } from './say.svelte.ts';
 
   let { goals, changed }: { goals: GoalNow[]; changed: (goals: GoalNow[]) => void } = $props();
   let page: HTMLElement;
   let message = $state('');
   const idOf = (g: GoalNow) => `${g.type}:${g.id}`;
-  const called = (g: GoalNow) => [g.name, rarity(g)].filter(Boolean).join(', ');
   // A finished one counts as all there, even after you've used the items.
   const reached = (g: GoalNow) => (g.finished ? g.quantity : g.have);
   const find = (selector: string) => page.querySelector<HTMLElement>(selector);
@@ -40,7 +40,9 @@
     (find(`${row} .${way}:not(:disabled)`) ?? find(row))?.focus();
   }
   async function remove(g: GoalNow, i: number) {
-    if (await go(() => removeGoal(g))) (page.querySelectorAll<HTMLElement>('.shut')[Math.min(i, goals.length - 1)] ?? find('.combo input'))?.focus();
+    if (!(await go(() => removeGoal(g)))) return;
+    say(`${called(g)} removed from To Do`);
+    (page.querySelectorAll<HTMLElement>('.shut')[Math.min(i, goals.length - 1)] ?? find('.combo input'))?.focus();
   }
   function resize(g: GoalNow, box: HTMLInputElement) {
     const quantity = Math.min(MOST_WANTED, Math.max(1, Math.floor(box.valueAsNumber) || 1));

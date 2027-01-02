@@ -3,7 +3,7 @@ import { givenBy, type Book, type Given, type Key, type Recipe } from '../planne
 import { createPlanner, isGathering, type Coming, type Step } from '../planner/plan.ts';
 import { counted, placeLabel, type Prefs } from '../shared/inventory.ts';
 import { plantedThen } from './late.ts';
-import type { Chosen, Craft, Goal, Item, ItemType, Live, Patches, Planted, Snapshot, StepNow, Use, Way, Word } from '../shared/model.ts';
+import type { Chosen, Craft, Goal, Item, ItemType, Live, Patches, Planted, Snapshot, Started, StepNow, Use, Way, Word } from '../shared/model.ts';
 
 /** What a started craft will give you. The live connection knows best how far along it is, when there is one. */
 function comingFrom(c: Craft, book: Book, live: Live | null): Coming[] {
@@ -98,6 +98,13 @@ export function createGrind(items: () => Promise<Catalogue>, book: () => Promise
         place: placeLabel(p, places), onYou: p.group === 'you' || p.group === 'ride', has: new Map(p.items.map((i): [Key, number] => [`${i.type}:${i.id}`, i.quantity])),
       }));
       return plannerFor(maker()).plan(goals, piles, [...snapshot.crafts.flatMap((c) => comingFrom(c, recipes, live)), ...plantedThen(snapshot, live?.planted).flatMap((p) => plantedFrom(p, recipes))], prefs.recipes);
+    },
+    /** What you've started, and how far along it is. What's gone is left out, because that was collected or removed. */
+    started(snapshot: Snapshot | null, live: Live | null): Started[] {
+      if (!ready || !snapshot) return [];
+      const { recipes } = ready;
+      const all = [...snapshot.crafts.map((c) => ({ of: c, gives: comingFrom(c, recipes, live) })), ...plantedThen(snapshot, live?.planted).map((p) => ({ of: p, gives: plantedFrom(p, recipes) }))];
+      return all.flatMap(({ of, gives: [first, ...more] }) => (first && !of.missing ? [{ id: of.id, state: first.state, gives: [first, ...more].map((g) => g.key) }] : []));
     },
     /** Adds names, and marks what you can't make yet. */
     lines(steps: Step[], owned: Owned): StepNow[] {

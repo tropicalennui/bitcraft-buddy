@@ -20,6 +20,11 @@ type Which = Pick<Item, 'type' | 'id'>;
 /** How often to look again at something that's gone but hasn't arrived anywhere yet. */
 const LATE_MS = 5000;
 
+/** How often to note that the page is awake. Browsers slow this to once a minute in a tab you aren't looking at. */
+const BEAT_MS = 30_000;
+/** A gap longer than this means the computer was asleep. */
+const ASLEEP_MS = 90_000;
+
 export function createApp({ source, items, book, store, tabs, reload, dev = false }: {
   source: GameSource; items: () => Promise<Catalogue>; book: () => Promise<Book>; store: Store; tabs: Tabs<News>; reload: () => void; dev?: boolean;
 }) {
@@ -29,7 +34,8 @@ export function createApp({ source, items, book, store, tabs, reload, dev = fals
   let up = false, polling = false;
   /** Whether following started without knowing the player's region. */
   let lost = false;
-  let late: ReturnType<typeof setTimeout> | undefined;
+  let late: ReturnType<typeof setTimeout> | undefined, pulse: ReturnType<typeof setTimeout> | undefined;
+  let awake = 0;
   let live: Live | null = null, about = store.player()?.id, followed = '', unfollow = () => {};
   const grind = createGrind(items, book, () => ({ skills: store.snapshot()?.skills, learned: live?.learned ?? null, hide: store.prefs().hide }));
 
@@ -37,10 +43,10 @@ export function createApp({ source, items, book, store, tabs, reload, dev = fals
     const snapshot = store.snapshot();
     return snapshot && countAll(counted(snapshot, store.prefs()));
   };
-  function look(): Pick<AppState, 'snapshot' | 'goals' | 'grind'> {
+  function look(): Pick<AppState, 'snapshot' | 'goals' | 'grind' | 'started'> {
     const snapshot = store.snapshot(), goals = store.goals(store.player()?.id ?? ''), steps = grind.steps(goals, snapshot, store.prefs(), live);
     const known = typeof steps !== 'string', have = owned();
-    return { snapshot, goals: progress(goals, have, known ? steps : []), grind: known && snapshot ? grind.lines(steps, have) : known ? 'loading' : steps };
+    return { snapshot, goals: progress(goals, have, known ? steps : []), grind: known && snapshot ? grind.lines(steps, have) : known ? 'loading' : steps, started: grind.started(snapshot, live) };
   }
   const state = (): AppState => ({ dev, player: store.player(), gear: live?.gear ?? null, professions: live?.professions ?? [], ...look(), failing });
   /** Several things often change together, so the screens hear about them once. */
@@ -108,14 +114,23 @@ export function createApp({ source, items, book, store, tabs, reload, dev = fals
       return false;
     }
   }
+  /** The last time we'd have heard about a change. After a sleep, the connection may be gone without saying so, so it stays the same until there's news. */
+  function beat(): number {
+    const now = Date.now();
+    if (now - awake <= ASLEEP_MS) awake = now;
+    clearTimeout(pulse);
+    pulse = setTimeout(beat, BEAT_MS);
+    return awake;
+  }
   /** Everything from the live connection, or null when it's down. Then the refresh takes over until it's back. */
   function hear(news: Heard | null, id: string) {
     if (store.player()?.id !== id) return;
     clearTimeout(late);
     const last = store.snapshot();
     if (!news) {
-      // Nothing had changed until now, or we'd have heard.
-      if (up && last) try { store.saveSnapshot({ ...last, at: Date.now() }); } catch { /* full */ }
+      // Nothing had changed until then, or we'd have heard.
+      if (up && last) try { store.saveSnapshot({ ...last, at: beat() }); } catch { /* full */ }
+      clearTimeout(pulse);
       up = false;
       if (polling) return;
       polling = true;
@@ -124,11 +139,13 @@ export function createApp({ source, items, book, store, tabs, reload, dev = fals
     }
     if (polling) poller.follow(null);
     polling = lost = false;
+    awake = news.snapshot.at;
+    beat();
     // While it's working, what we had was still true a moment ago.
     const waiting = tryKeep(news, up && last ? { ...last, at: news.snapshot.at } : last);
     up = true;
     live = news.live;
-    if (waiting) late = setTimeout(() => hear({ ...news, snapshot: { ...news.snapshot, at: Date.now() } }, id), LATE_MS);
+    if (waiting) late = setTimeout(() => hear({ ...news, snapshot: { ...news.snapshot, at: beat() } }, id), LATE_MS);
     changed();
     spread();
   }
@@ -138,6 +155,7 @@ export function createApp({ source, items, book, store, tabs, reload, dev = fals
     if (want === followed) return;
     unfollow();
     clearTimeout(late);
+    clearTimeout(pulse);
     followed = want;
     lost = player?.region == null;
     up = polling = false;

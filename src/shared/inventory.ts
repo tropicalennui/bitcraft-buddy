@@ -137,6 +137,12 @@ export function timeLeft(ms: number): string {
   return `${[Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((n) => String(n).padStart(2, '0')).join(':')} left`;
 }
 
+/** When something was last up to date, like "at 17:45". It only names the day when that isn't today. */
+export function clockTime(at: number, now: number): string {
+  const then = new Date(at), time = then.toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return then.toDateString() === new Date(now).toDateString() ? `at ${time}` : `at ${time} on ${then.toLocaleDateString('en-AU', { day: 'numeric', month: 'long' })}`;
+}
+
 export function ago(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
   const say = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'} ago`;

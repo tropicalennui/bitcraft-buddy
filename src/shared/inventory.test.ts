@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Place } from './model.ts';
-import { ago, byRegion, findItems, nextOrder, placeLabel, readPrefs, regionsOf, setRegion, sorted, tracked, type Order, timeLeft } from './inventory.ts';
+import { ago, byRegion, clockTime, findItems, nextOrder, placeLabel, readPrefs, regionsOf, setRegion, sorted, tracked, type Order, timeLeft } from './inventory.ts';
 
 const stack = (name: string, quantity: number, id = 1, type: 'Item' | 'Cargo' = 'Item') => ({ type, id, name, quantity });
 const place = (id: string, group: Place['group'], items = [stack('Rough Wood Log', 5)], region = 4): Place => ({ id, group, name: id, region, items });
@@ -43,6 +43,15 @@ test('damaged settings fall back to safe ones', () => {
 
 test('ages read naturally', () => {
   assert.deepEqual([0, 1000, 59_000, 60_000, 7_200_000, 200_000_000].map(ago), ['just now', '1 second ago', '59 seconds ago', '1 minute ago', '2 hours ago', '2 days ago']);
+});
+
+test('a time says the day only when that was not today', () => {
+  const at = new Date(2027, 2, 9, 17, 45, 30).getTime();
+  assert.equal(clockTime(at, at + 60_000), 'at 17:45');
+  assert.equal(clockTime(at, new Date(2027, 2, 9, 23, 59, 59).getTime()), 'at 17:45', 'the same words all day');
+  assert.equal(clockTime(at, new Date(2027, 2, 10).getTime()), 'at 17:45 on 9 March');
+  assert.equal(clockTime(at, new Date(2027, 3, 9, 17, 45).getTime()), 'at 17:45 on 9 March', 'the same day of another month');
+  assert.equal(clockTime(new Date(2027, 2, 9, 0, 5).getTime(), at), 'at 00:05');
 });
 
 test('regions and claims decide what shows', () => {

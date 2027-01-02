@@ -40,9 +40,10 @@
   {#if snapshot}<Counts {snapshot} bind:prefs />{/if}
   <div class="panel">
     <h2>Display</h2>
+    <!-- Switching one off properly would lose the keyboard's place. -->
     <div class="set"><span>Text size</span><span>
-      <button class="plain" onclick={() => size(-1)} disabled={prefs.textSize <= TEXT_SIZE.min} aria-label="Smaller text">A−</button>
-      <button class="plain" onclick={() => size(1)} disabled={prefs.textSize >= TEXT_SIZE.max} aria-label="Bigger text">A+</button>
+      <button class="plain" onclick={() => size(-1)} aria-disabled={prefs.textSize <= TEXT_SIZE.min} aria-label="A−, smaller text">A−</button>
+      <button class="plain" onclick={() => size(1)} aria-disabled={prefs.textSize >= TEXT_SIZE.max} aria-label="A+, bigger text">A+</button>
     </span></div>
   </div>
   <Backup />

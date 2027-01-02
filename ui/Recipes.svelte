@@ -5,12 +5,12 @@
   import { chosenRecipes, findChoices } from './api.ts';
   import Icon from './Icon.svelte';
   import Needs from './Needs.svelte';
-  import { about, keyOf as idOf, rarity } from './items.ts';
+  import { about, called, keyOf as idOf, rarity } from './items.ts';
   import NameSearch from './NameSearch.svelte';
+  import { aloud } from './say.svelte.ts';
   import Ways from './Ways.svelte';
 
   let { grind, snapshot, prefs = $bindable() }: { grind: AppState['grind']; snapshot: Snapshot | null; prefs: Prefs } = $props();
-  const called = (i: Item) => [i.name, rarity(i)].filter(Boolean).join(', ');
   let setting = $state<Item | null>(null);
   let message = $state('');
   // Touch screens can't show what a button does, so this says it for a moment.
@@ -58,9 +58,9 @@
 <div class="panel" id="recipes" bind:this={panel}>
   <div class="top"><h2>Recipe Defaults</h2><span class="said" role="status">{said}</span><button class="eye" aria-label={does} title={does} onclick={look}><Icon name={prefs.hide ? 'hidden' : 'shown'} /></button></div>
   {#if grind === 'loading'}
-    <p>Loading</p>
+    <p use:aloud>Loading</p>
   {:else if grind === 'failed'}
-    <p>The recipes couldn't be downloaded. Trying again soon.</p>
+    <p use:aloud>The recipes couldn't be downloaded. Trying again soon.</p>
   {:else}
     <NameSearch {none} {about} keyOf={idOf} bind:this={box} label="Find an item" {find} {picked} bind:message />
     <p role="status">{message}</p>

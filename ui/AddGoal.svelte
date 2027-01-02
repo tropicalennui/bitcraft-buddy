@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import type { GoalNow, Item } from '../src/shared/model.ts';
   import { MOST_WANTED } from '../src/planner/goals.ts';
   import { addGoal, findItems } from './api.ts';
-  import { about, keyOf } from './items.ts';
+  import { about, called, keyOf } from './items.ts';
   import NameSearch from './NameSearch.svelte';
+  import { aloud, say } from './say.svelte.ts';
 
   let { big = false, changed }: { big?: boolean; changed: (goals: GoalNow[]) => void } = $props();
   let typed = $state('');
@@ -22,6 +24,9 @@
   }
   async function submit(e: SubmitEvent) {
     e.preventDefault();
+    // Taken away first, so the same message is heard again.
+    message = '';
+    await tick();
     const name = typed.trim().toLowerCase();
     const item = chosen ?? found.find((i) => i.name.toLowerCase() === name);
     if (!item) { message = 'No item with that name.'; box?.focus(); return; }
@@ -32,6 +37,7 @@
       quantity = 1;
       box?.focus();
       changed(goals);
+      say(`${called(item)} added to To Do`);
     } catch {
       message = "That didn't work. Try again.";
     }
@@ -42,5 +48,5 @@
   <NameSearch {about} {keyOf} bind:this={box} id={big ? 'want' : undefined} label={big ? '' : 'Add something to make'} find={findItems} {picked} bind:typed bind:found bind:chosen bind:message />
   <input type="number" bind:this={amount} bind:value={quantity} min="1" max={MOST_WANTED} aria-label="How many">
   <button class="go">Add</button>
-  <p role="status">{message}</p>
+  {#if message}<p use:aloud={message}>{message}</p>{/if}
 </form>
