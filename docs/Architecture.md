@@ -229,7 +229,7 @@ The data is fixed to one version, so a game update changes nothing until we move
 
 ## How it plans
 
-The planner takes your To Do list, what you own, what's under way and the recipes, and gives back the steps. It's in `src/planner/plan.ts`, and `src/app/grind.ts` prepares what goes in and adds the names afterwards.
+The planner takes your To Do list, what you own, what's under way and the recipes, and gives back the steps. It's in `src/planner/plan.ts`, with crops in `src/planner/crops.ts`, and `src/app/grind.ts` prepares what goes in and adds the names afterwards.
 
 1. **Take the goals in order.** The top one gets first pick of what you own.
 2. **Use what's there.** What's on you comes first, including in your cart, raft or mount, wherever it is. Then comes the biggest pile, so there are fewer places to visit. Each thing is only promised once, so two crafts can't count on the same 50 planks. What finished goals made stays aside until they're removed.
@@ -256,6 +256,8 @@ Planting is a Make underneath, and one craft is one patch. What's different is t
 - **Patches in the ground** count as the crop and its seeds, by their average. One that still needs something is a Make with only what's left to do. Extras, like straw, are down to luck, so they don't count until you have them.
 
 The averages stay as they are until the whole plan is added up, and are made whole in `inFull`. Each round is worked out in `src/planner/field.ts`. The app can't tell if the ground is ready, so that's only named.
+
+Planting, growing seeds and looking after patches are in `src/planner/crops.ts`. It never sees the planner's own lists of steps and leftovers. `Needs` lists everything it can ask the planner for, so anything new it uses has to be added there.
 
 ### Choosing a recipe
 
@@ -338,6 +340,7 @@ Recipes and items are too big for that, so they're in the browser's cache, as `c
 | To test | Start from |
 | --- | --- |
 | Which steps you get, and in what order | `src/planner/plan.test.ts` |
+| The parts of planning that are only for crops | `src/planner/crops.test.ts` |
 | Which recipe is the simplest | `src/planner/book.test.ts` |
 | Filtering Grind | `src/shared/filter.test.ts` |
 | Reading the relay's answers | `src/source/shape.test.ts`, `relay.test.ts` and `live.test.ts` |

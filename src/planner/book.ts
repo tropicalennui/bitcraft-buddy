@@ -74,6 +74,9 @@ export const ANYONE: Able = { last: (r) => r.learn.length > 0, can: () => true }
 /** Lower ones are always used first, however much simpler the others are. */
 export const rankOf = (r: Recipe, able: Able) => (r.never ? 2 : able.can(r) ? 0 : 1);
 
+/** How much of something one craft makes. Only for recipes from `waysOf`, which leaves out any that don't make it. */
+export const givenBy = (r: Recipe, k: Key): Given => r.gives[k]!;
+
 /** In swings of a tool, roughly. Each tier is harder to come by than the one before. */
 const HUNT = 200, TOKEN = 5000, UNKNOWN = 1e5, CRAFT = 5, LAST = 1e6;
 
