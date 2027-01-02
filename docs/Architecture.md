@@ -148,6 +148,8 @@ Storage in other regions isn't shown. Claims you follow in other regions wait un
 - **The screens change once a second at most,** however much is happening.
 - **Members' personal stashes** are in a claim's buildings too. They're left out of the question, so the app never gets them.
 
+When it's lost, what you have was still right up to then, so that's the time it's saved with. A computer that has been asleep is the exception: the connection can be gone without saying so. So the app notes the time every 30 seconds, and after a gap of over 90 seconds it keeps the last one until it hears something again. `beat` in `src/app/app.ts` does this, without asking the relay.
+
 When you collect a craft or harvest a crop, what it gave can arrive a moment later. Until it does, Grind keeps it for up to 30 seconds, so it never looks like you have neither. `src/app/late.ts` does this. Everything you've put down in the world is listed, such as nets, but only crops are used so far.
 
 ### The refresh
@@ -187,7 +189,7 @@ There's no refresh button.
 | Problem | What the app does |
 | --- | --- |
 | The live connection drops, or says something we don't expect | Refreshes once a minute until it's back |
-| The refresh fails too | Keeps the last complete set, says how old it is, and tries again later |
+| The refresh fails too | Keeps the last complete set, says what time it's from, and tries again later |
 | Only the skill levels fail in a refresh | Keeps the last ones it had. If there aren't any, Grind can't say which skills are too low |
 | A claim was deleted | Leaves it out and carries on. A region that's still loading can make claims look deleted, so it checks with `/cache-health` first |
 | Showing a refresh or your location goes wrong | Leaves a message in the browser's console, and carries on refreshing |
@@ -304,6 +306,10 @@ Underneath, there are only four kinds of step: gather, make, collect and wait. T
 | Collect | Collect for something you started, Harvest for crops, and Fetch for storage |
 | Wait | Wait |
 
+### When a wait finishes
+
+Screen readers hear it once, on any page. `src/shared/waits.ts` compares what you've started before and after each change, one craft or patch at a time. It was still running, now it's ready, and Grind says to collect or harvest it. It doesn't go by the countdown, because the game can take a moment longer. What finished before you opened the page isn't announced, and neither is something that was removed.
+
 ### Filtering
 
 Grind can be narrowed down by To Do item, action and skill. `src/shared/filter.ts` does it with the steps that are already there, so nothing is planned again and the relay isn't asked.
@@ -343,6 +349,8 @@ Recipes and items are too big for that, so they're in the browser's cache, as `c
 | The parts of planning that are only for crops | `src/planner/crops.test.ts` |
 | Which recipe is the simplest | `src/planner/book.test.ts` |
 | Filtering Grind | `src/shared/filter.test.ts` |
+| Noticing that a wait has finished | `src/shared/waits.test.ts` |
+| Where the keyboard goes, and what screen readers are told | `ui/place.test.ts` and `ui/say.test.ts` |
 | Reading the relay's answers | `src/source/shape.test.ts`, `relay.test.ts` and `live.test.ts` |
 | The live connection, and what's made from it | `src/source/mirror.test.ts`, `follow.test.ts` and `levels.test.ts` |
 | Reading the game's recipes and crops | `src/gamedata/recipes.test.ts` |

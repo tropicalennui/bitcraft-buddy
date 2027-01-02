@@ -7,14 +7,19 @@
 
   let typed = $state('');
   let found = $state<Player[]>([]);
+  let open = $state(false);
   let at = $state(-1);
   let message = $state('');
-  let box: HTMLInputElement;
+  let combo: HTMLDivElement, box: HTMLInputElement;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let search = 0;
+  /** Whether you've moved on to something else, and if an answer came while you were away. */
+  let left = false, late = false;
+  /** What nobody's name starts with, so a longer one doesn't need saying again. */
+  let nobody = '';
 
   const hint = $derived.by(() => {
-    const name = found.length === 1 ? found[0]?.name ?? '' : '';
+    const name = open && found.length === 1 ? found[0]?.name ?? '' : '';
     return typed && name.length > typed.length && name.toLowerCase().startsWith(typed.toLowerCase()) ? name.slice(typed.length) : '';
   });
   const about = (p: Player) => [
@@ -26,7 +31,8 @@
   function changed() {
     clearTimeout(timer);
     const mine = ++search, name = typed.trim();
-    message = '';
+    left = late = false;
+    if (!nobody || !name.toLowerCase().startsWith(nobody)) message = nobody = '';
     const still = found.filter((p) => p.name.toLowerCase().startsWith(name.toLowerCase()));
     found = name.length < 2 ? [] : still;
     at = -1;
@@ -38,10 +44,14 @@
       const players = await findPlayers(name);
       if (mine !== search) return;
       found = players;
+      open = !(late = left);
       at = players.length === 1 ? 0 : -1;
-      message = players.length ? '' : 'Nobody by that name.';
+      nobody = players.length ? '' : name.toLowerCase();
+      message = nobody && 'Nobody by that name.';
     } catch {
-      if (mine === search) message = "Can't search right now. Try again in a moment.";
+      if (mine !== search) return;
+      nobody = '';
+      message = "Can't search right now. Try again in a moment.";
     }
   }
   function choose(p: Player) {
@@ -61,11 +71,31 @@
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       at = e.key === 'ArrowDown' ? (at + 1) % n : (at < 1 ? n : at) - 1;
+      document.getElementById(`player-${at}`)?.scrollIntoView({ block: 'nearest' });
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (player) choose(player);
+      if (player) {
+        choose(player);
+        // The keyboard carries on in the next box, once that's there. With a mouse, it would only be in the way.
+        setTimeout(() => document.querySelector<HTMLElement>('main input')?.focus());
+      }
       else at = 0;
-    } else if (e.key === 'Escape') found = [];
+    } else if (e.key === 'Escape') open = false;
+  }
+  function press(e: KeyboardEvent) {
+    if (open) keys(e);
+    else if (e.key === 'ArrowDown' && found.length) { e.preventDefault(); open = true; }
+    // Here and not only when something else is reached, because there may be nothing after the box.
+    if (e.key === 'Tab') leave();
+  }
+  function leave() {
+    left = true;
+    open = false;
+  }
+  function back() {
+    left = false;
+    if (late) open = true;
+    late = false;
   }
   let hidden = $state(false);
   $effect(() => { box.focus(); void isPrivate().then((yes) => { hidden = yes; }); });
@@ -73,12 +103,12 @@
 
 <main id="hello">
   <div>
-    <h1><label for="who">And who might you be, tiny crafter?</label></h1>
-    <div class="combo">
-      <input id="who" bind:this={box} bind:value={typed} oninput={changed} onkeydown={keys} autocomplete="off" spellcheck="false" maxlength="40"
-        role="combobox" aria-expanded={found.length > 0} aria-controls="found" aria-autocomplete="both" aria-activedescendant={at < 0 ? undefined : `player-${at}`}>
+    <h1><label for="who">Who are you?</label></h1>
+    <div class="combo" bind:this={combo} onfocusout={(e) => { if (e.relatedTarget instanceof Node && !combo.contains(e.relatedTarget)) leave(); }} onfocusin={back}>
+      <input id="who" bind:this={box} bind:value={typed} oninput={changed} onkeydown={press} autocomplete="off" spellcheck="false" maxlength="40"
+        role="combobox" aria-expanded={open && found.length > 0} aria-controls="found" aria-autocomplete="both" aria-activedescendant={at < 0 || !open ? undefined : `player-${at}`}>
       {#if hint}<div class="ghost" aria-hidden="true"><i>{typed}</i>{hint}</div>{/if}
-      <div id="found" class:open={found.length > 0} role="listbox" aria-label="Matching players">
+      <div id="found" class:open={open && found.length > 0} role="listbox" tabindex="-1" aria-label="Matching players">
         {#each found as p, i (p.id)}
           <!-- svelte-ignore a11y_click_events_have_key_events (the search box handles the keys) -->
           <div role="option" id="player-{i}" tabindex="-1" aria-selected={i === at} onclick={() => choose(p)}><b>{p.name}</b><span>{about(p)}</span></div>

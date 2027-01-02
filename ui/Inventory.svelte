@@ -3,6 +3,7 @@
   import { findItems, GROUPS, placeLabel, sorted, tracked, type Order, type Prefs } from '../src/shared/inventory.ts';
   import Cells from './Cells.svelte';
   import Icon from './Icon.svelte';
+  import { aloud } from './say.svelte.ts';
   import Sorter from './Sorter.svelte';
 
   let { snapshot, prefs = $bindable() }: { snapshot: Snapshot; prefs: Prefs } = $props();
@@ -46,7 +47,7 @@
           <div class="row"><h3>{h.name}</h3><b>{amount(h.quantity)} in total</b></div>
           <ul>{#each h.at as { place, quantity } (place.id)}<li><b>{amount(quantity)}</b> {label(place)}</li>{/each}</ul>
         </div>
-      {:else}<p>No matches.</p>{/each}
+      {:else}<p use:aloud>No matches.</p>{/each}
     {:else}
       {#each shown as g (g)}
         <h2 class="stage {g}"><Icon name={g} />{GROUPS[g]}</h2>
@@ -56,7 +57,7 @@
             <Cells items={sorted(p.items, orderOf(p))} />
           </div>
         {/each}
-      {:else}<p>Your pockets and storage are empty.</p>{/each}
+      {:else}<p use:aloud>Your pockets and storage are empty.</p>{/each}
     {/if}
   </section>
   <aside aria-label="Show or hide">

@@ -12,9 +12,13 @@
   const uid = $props.id();
   let open = $state(false);
   let at = $state(0);
+  /** Only for screen readers. It stays while you type more, so it's only read out once. */
+  let nothing = $state(false);
   let combo: HTMLDivElement, box: HTMLInputElement;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let search = 0;
+  /** Whether you've moved on to something else, and if an answer came while you were away. */
+  let left = false, late = false;
 
   const rows = $derived(found.length + (more ? 1 : 0));
   /** The rest of the highlighted name, shown in grey. */
@@ -25,6 +29,7 @@
 
   function look() {
     clearTimeout(timer);
+    left = late = false;
     const mine = ++search, name = typed.trim();
     chosen = null;
     message = '';
@@ -32,7 +37,7 @@
     found = name.length < least ? [] : found.filter((x) => x.name.toLowerCase().includes(name.toLowerCase()));
     at = 0;
     if (!found.length) open = false;
-    if (name.length < least) return;
+    if (name.length < least) { nothing = false; return; }
     if (wait) timer = setTimeout(() => void ask(name, mine), wait);
     else void ask(name, mine);
   }
@@ -41,18 +46,20 @@
       const answer = await find(name);
       if (mine !== search) return;
       found = answer;
+      nothing = !answer.length;
       at = 0;
-      open = true;
+      open = !(late = left);
     } catch {
       if (mine !== search) return;
       found = [];
-      open = false;
+      open = nothing = false;
       message = "Can't search right now. Try again in a moment.";
     }
   }
   function stop() {
     clearTimeout(timer);
     search++;
+    late = false;
   }
   function choose(item: T) {
     stop();
@@ -77,7 +84,6 @@
     more?.show();
   }
   function keys(e: KeyboardEvent) {
-    if (!open) return;
     const item = found[at];
     if (e.key === 'Escape') { e.stopPropagation(); open = false; }
     else if (e.key === 'ArrowRight' && hint && box.selectionStart === typed.length) { e.preventDefault(); complete(); }
@@ -93,12 +99,27 @@
       document.getElementById(`${uid}-${at}`)?.scrollIntoView({ block: 'nearest' });
     }
   }
+  function press(e: KeyboardEvent) {
+    if (open) keys(e);
+    else if (e.key === 'ArrowDown' && found.length) { e.preventDefault(); open = true; }
+    // Here and not only when something else is reached, because there may be nothing after the box.
+    if (e.key === 'Tab') leave();
+  }
+  function leave() {
+    left = true;
+    open = false;
+  }
+  function back() {
+    left = false;
+    if (late) open = true;
+    late = false;
+  }
   export function clear() {
     stop();
     typed = '';
     found = [];
     chosen = null;
-    open = false;
+    open = nothing = false;
   }
   // The page can update before an answer arrives, and then this may already be gone.
   export const focus = () => box?.focus();
@@ -106,19 +127,22 @@
 
 <svelte:window onclick={(e: MouseEvent) => { if (open && !e.composedPath().includes(combo)) open = false; }} />
 
-<div class="combo" bind:this={combo}>
-  <input {id} bind:this={box} bind:value={typed} oninput={look} onkeydown={keys} autocomplete="off" spellcheck="false" maxlength="100"
+<!-- Closes when the keyboard moves on, so it never covers where you are. -->
+<div class="combo" bind:this={combo} onfocusout={(e) => { if (e.relatedTarget instanceof Node && !combo.contains(e.relatedTarget)) leave(); }} onfocusin={back}>
+  <input {id} bind:this={box} bind:value={typed} oninput={look} onkeydown={press} autocomplete="off" spellcheck="false" maxlength="100"
     placeholder={label || undefined} aria-label={label || undefined}
     role="combobox" aria-expanded={open} aria-controls="{uid}-hits" aria-autocomplete="both" aria-activedescendant={open && rows ? `${uid}-${at}` : undefined}>
   {#if hint}<div class="ghost" aria-hidden="true"><i>{typed}</i>{hint}</div>{/if}
-  <div class="hits" id="{uid}-hits" role="listbox" aria-label="Matching names" hidden={!open}>
+  <!-- Without the tabindex, browsers also stop at the list itself when it scrolls. -->
+  <div class="hits" id="{uid}-hits" role="listbox" tabindex="-1" aria-label="Matching names" hidden={!open}>
     {#each found as item, i (keyOf(item))}
       <!-- svelte-ignore a11y_click_events_have_key_events (the search box handles the keys) -->
       <div role="option" id="{uid}-{i}" tabindex="-1" aria-selected={i === at} onclick={() => choose(item)}><span>{item.name}</span><span>{about(item)}</span></div>
-    {:else}<p>{none}</p>{/each}
+    {:else}<p aria-hidden="true">{none}</p>{/each}
     {#if more}
       <!-- svelte-ignore a11y_click_events_have_key_events (the search box handles the keys) -->
       <div role="option" id="{uid}-{found.length}" tabindex="-1" aria-selected={at === found.length} class="more" onclick={showMore}>{more.label}</div>
     {/if}
   </div>
+  <p class="unseen" role="status">{nothing && !found.length ? none : ''}</p>
 </div>

@@ -148,6 +148,42 @@ test('without the live connection it refreshes each minute, and stops once the c
   assert.equal(b.asked.length, 2);
 });
 
+test("after the computer sleeps, what it had isn't called up to date", async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  /** Browsers only let a tab you can't see do something once a minute. */
+  const pass = async (minutes: number) => { for (let i = 0; i <= minutes; i++) { t.mock.timers.tick(i ? 60_000 : 0); for (let n = 0; n < 20; n++) await Promise.resolve(); } };
+  const b = browser(), tab = b.open(), at = () => b.store.snapshot()?.at;
+  t.after(tab.lead());
+  tab.app.choosePlayer(mosswick);
+  await pass(10);
+  const slept = Date.now();
+  t.mock.timers.setTime(slept + 8 * 3_600_000);
+  await pass(1);
+  b.ear.tell(null);
+  assert.equal(at(), slept, 'even when the page notices after waking up');
+  b.ear.tell();
+  await pass(10);
+  b.ear.tell(null);
+  assert.equal(at(), Date.now(), 'and once it has heard something, it is right again');
+});
+
+test('what has been started says how far along it is, until it has gone', async (t) => {
+  const b = browser(memory(), garden), { app, now, lead } = b.open();
+  const see = async (...what: number[]) => {
+    b.live.planted = what.map((n, i) => ({ id: String(i), what: n, until: null }));
+    b.ear.tell();
+    await settle();
+    return now().started.map((s) => [s.id, s.state, s.gives[0]]);
+  };
+  t.after(lead());
+  app.choosePlayer(mosswick);
+  await settle();
+  assert.deepEqual(await see(51, 51), [['0', 'wait', 'Item:5'], ['1', 'wait', 'Item:5']]);
+  assert.deepEqual(await see(52, 51), [['0', 'ready', 'Item:5'], ['1', 'wait', 'Item:5']]);
+  assert.deepEqual(await see(52), [['0', 'ready', 'Item:5']], "one that's gone isn't ready, though it still counts for a moment");
+  assert.equal(now().snapshot?.planted?.length, 2);
+});
+
 test('when nothing works, the last complete set stays, in every tab, until something does', async (t) => {
   mock.method(console, 'warn', () => {});
   t.after(() => mock.restoreAll());

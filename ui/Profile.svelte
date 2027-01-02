@@ -5,6 +5,7 @@
   import Cells from './Cells.svelte';
   import { every } from './every.ts';
   import Icon from './Icon.svelte';
+  import { aloud } from './say.svelte.ts';
 
   let { snapshot, gear, professions, now, place = $bindable() }: { snapshot: Snapshot | null; gear: Gear[] | null; professions: Stack[]; now: number; place: Location | null } = $props();
   let failed = $state(false);
@@ -30,8 +31,8 @@
       {#if place.north !== null}<div><dt>Coordinates</dt><dd>N {place.north}, E {place.east}</dd></div>{/if}
       {#if place.movedAt !== null}<div><dt>Last moved</dt><dd>{ago(now - place.movedAt)}</dd></div>{/if}
     </dl>
-    {#if failed}<p role="status">Can't refresh this right now.</p>{/if}
-  {:else}<p role="status" class="hold">{failed ? "Can't reach this right now." : 'Fetching.'}</p>{/if}
+    {#if failed}<p use:aloud>Can't refresh this right now.</p>{/if}
+  {:else}<p use:aloud={failed} class="hold">{failed ? "Can't reach this right now." : 'Fetching.'}</p>{/if}
 </div>
 {#if snapshot?.wallet.length}<div class="part"><h3>Wallet</h3><Cells items={snapshot.wallet} /></div>{/if}
 {#if gear}
@@ -44,7 +45,7 @@
         {/each}
       </div>
     </div>
-    {#if items.length}<Cells {items} plain />{:else}<p>Nothing in this one.</p>{/if}
+    {#if items.length}<Cells {items} plain />{:else}<p use:aloud>Nothing in this one.</p>{/if}
   </div>
 {/if}
 {#if professions.length}<div class="part"><h3>Professions</h3><Cells items={professions} plain /></div>{/if}

@@ -11,7 +11,12 @@ Every screen should meet [WCAG 2.2](https://www.w3.org/TR/WCAG22/), level AA. In
 - Text and controls stand out enough from what's behind them, including grey text.
 - Everything works with only the keyboard, and you can always see where you are.
 - Nothing is lost when you zoom in, up to 400%, or make the text bigger in Settings. Use `rem` for text sizes.
-- Screen readers can name every button and box, and hear about changes.
+- Screen readers can name every button and box. A name that says more than the button shows includes what it shows, so it also works by voice.
+- Screen readers hear a message once, when it appears. Put `use:aloud` on it, or call `say` for something that only changes the page, like adding to To Do. Both are in `ui/say.svelte.ts`.
+- Nothing else that changes by itself is read out, such as countdowns. The exception is when a wait finishes.
+- When a button or box goes away while you're on it, `ui/place.ts` moves the keyboard to the same one somewhere else, or the closest one left. After a text box it goes beside that instead, so typing never presses anything. Nothing moves for someone using a mouse. If somewhere else makes more sense, put it there yourself.
+- Each page has its own title, like "Grind - Bitcraft Buddy".
+- What's picked also shows in contrast themes, which take the colours away. Those styles are under `forced-colors` in `ui/app.css`.
 - Nothing is shown by colour alone. Add an icon or a word.
 
 ## Searching
@@ -19,7 +24,8 @@ Every screen should meet [WCAG 2.2](https://www.w3.org/TR/WCAG22/), level AA. In
 Anything you look up by name gets a drop-down that suggests as you type, with no Search button. `ui/NameSearch.svelte` does most of this for you.
 
 - Clicking a row picks it. There's no separate Add button on each row.
-- The first row is highlighted, and the rest of its name shows in grey. The right arrow fills it in, the up and down arrows move, Enter picks, and Escape closes.
+- The first row is highlighted, and the rest of its name shows in grey. The right arrow fills it in, the up and down arrows move, Enter picks, and Escape closes. The down arrow opens it again.
+- It closes when you leave the box, and the highlighted row is always in sight.
 - Names that start with what you typed come first, then the ones that only contain it. Players are the exception: only names that start with it are shown.
 - The name is on the left. What tells it apart, such as its region or tier, is on the right.
 - When there's a lot to search, start with what's most likely, such as the player's own region. The last row in the list shows the rest.

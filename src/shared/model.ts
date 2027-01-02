@@ -85,5 +85,8 @@ export interface Way {
 /** A recipe you've chosen for an item. */
 export interface Chosen { item: Item; recipe: number; uses: string[]; needs: string[] }
 
+/** A craft or crop you've started. `state` is `started` while it still needs something from you. `gives` has keys like `Item:5`. */
+export interface Started { id: string; state: 'started' | 'wait' | 'ready'; gives: string[] }
+
 /** `failing` means the newest attempt failed, so `snapshot` is older than it should be. `dev` marks the development copy. */
-export interface AppState { dev: boolean; player: Player | null; snapshot: Snapshot | null; gear: Gear[] | null; professions: Stack[]; goals: GoalNow[]; grind: StepNow[] | 'loading' | 'failed'; failing: boolean }
+export interface AppState { dev: boolean; player: Player | null; snapshot: Snapshot | null; gear: Gear[] | null; professions: Stack[]; goals: GoalNow[]; grind: StepNow[] | 'loading' | 'failed'; started: Started[]; failing: boolean }

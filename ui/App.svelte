@@ -1,18 +1,22 @@
 <script lang="ts">
   import type { AppState, GoalNow, Location } from '../src/shared/model.ts';
   import { noFilter, type Filter } from '../src/shared/filter.ts';
-  import { ago, type Prefs } from '../src/shared/inventory.ts';
+  import { clockTime, type Prefs } from '../src/shared/inventory.ts';
+  import { finishedWaits } from '../src/shared/waits.ts';
   import { follow, prefs as readPrefs, savePrefs } from './api.ts';
   import FirstOpen from './FirstOpen.svelte';
   import Grind from './Grind.svelte';
   import Icon from './Icon.svelte';
   import Inventory from './Inventory.svelte';
+  import { keepPlace } from './place.ts';
+  import { aloud, said, say } from './say.svelte.ts';
   import Settings from './Settings.svelte';
   import Todo from './Todo.svelte';
 
   type Page = 'todo' | 'grind' | 'tasks' | 'inventory' | 'settings';
   const tabs: [Page, string, boolean][] = [['todo', 'To Do', false], ['grind', 'Grind', false], ['tasks', 'Tasks', true], ['inventory', 'My Inventory', false]];
 
+  const opened = Date.now();
   let live = $state<AppState | null>(null);
   let prefs = $state<Prefs | null>(null);
   let saved = '';
@@ -26,14 +30,17 @@
 
   const who = $derived(live?.player?.id ?? null);
   const stale = $derived(live?.failing ?? false);
-  const age = $derived(live?.snapshot ? ago(now - live.snapshot.at) : '');
+  const title = $derived(!live?.player ? '' : page === 'settings' ? 'Settings' : tabs.find(([id]) => id === page)?.[1]);
 
   function go(to: Page) {
     if (to === 'settings' && page === 'settings') to = came;
     if (to !== 'settings') came = to;
     page = to;
   }
+  $effect(() => keepPlace(document.body));
   $effect(() => follow((s) => {
+    const ready = finishedWaits(live, s, opened);
+    if (ready.length) say(`Ready: ${ready.join(', ')}`);
     live = s;
     now = Date.now();
     // Another tab may have changed the settings. Saving this tab's older ones later would undo that.
@@ -67,7 +74,9 @@
   });
 </script>
 
-<svelte:head><title>{live?.dev ? 'Dev: ' : ''}Bitcraft Buddy</title></svelte:head>
+<svelte:head><title>{live?.dev ? 'Dev: ' : ''}{title ? `${title} - ` : ''}Bitcraft Buddy</title></svelte:head>
+
+<div class="unseen" role="log" aria-live="polite">{#each said as { id, text } (id)}<p>{text}</p>{/each}</div>
 
 {#if live && !live.player}
   {#if live.dev}<small id="dev">Dev Environment</small>{/if}
@@ -82,9 +91,7 @@
     </nav>
     <button id="cog" onclick={() => go('settings')} aria-current={page === 'settings' ? 'page' : undefined}><Icon name="settings" />Settings</button>
   </header>
-  <div role="status">
-    {#if stale && live.snapshot}<p id="banner"><b>Live data is unavailable.</b> Showing what you had {age}, so amounts may have changed.</p>{/if}
-  </div>
+  {#if stale && live.snapshot}<p id="banner" use:aloud><b>Live data is unavailable.</b> Last refreshed {clockTime(live.snapshot.at, now)}, so amounts may have changed.</p>{/if}
   <main>
     {#if page === 'settings'}
       <Settings player={live.player} snapshot={live.snapshot} grind={live.grind} gear={live.gear} professions={live.professions} bind:place {now} bind:prefs />
@@ -97,7 +104,7 @@
     {:else if live.snapshot}
       <Inventory snapshot={live.snapshot} bind:prefs />
     {:else}
-      <section><h1>My Inventory</h1><p>{stale ? "Can't reach the live data. Still trying." : 'Fetching your things.'}</p></section>
+      <section><h1>My Inventory</h1><p use:aloud={stale}>{stale ? "Can't reach the live data. Still trying." : 'Fetching your things.'}</p></section>
     {/if}
   </main>
 {/if}

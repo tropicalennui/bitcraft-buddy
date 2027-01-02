@@ -4,6 +4,7 @@
   import Icon from './Icon.svelte';
   import Needs from './Needs.svelte';
   import { amount } from './items.ts';
+  import { aloud } from './say.svelte.ts';
 
   let { item, now, hide, snapshot, choose }: { item: Pick<Item, 'type' | 'id' | 'name'>; now: number | null; hide: boolean; snapshot: Snapshot | null; choose: (recipe: number) => void } = $props();
   // What you own changes with each refresh.
@@ -36,7 +37,7 @@
           <Needs needs={w.needs} />
         </span>
       </button>
-    {:else}<p role="status">No matches</p>{/each}
+    {:else}<p use:aloud>No matches</p>{/each}
   </div>
   {#if hidden}<p class="hid">{hidden} hidden, because you can't make {hidden === 1 ? 'it' : 'them'}</p>{/if}
 </div>
