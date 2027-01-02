@@ -1,6 +1,6 @@
 import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { createListen, liveQueries, parseRow, toGearSets, toLearned, toLiveCrafts, toProfessions, type Row, type Tables } from './live.ts';
+import { createListen, liveQueries, parseRow, toGearSets, toLearned, toLiveCrafts, toPlanted, toProfessions, type Row, type Tables } from './live.ts';
 
 // All made up. The IDs are deliberately too big for a normal JavaScript number.
 const me = '9007199254740993001';
@@ -106,4 +106,11 @@ test('only the tables we ask for are read, whatever else is sent', (t) => {
   assert.deepEqual(r.got[1], { equipment_state: [{ entity_id: 1 }, { entity_id: 2 }] });
   assert.equal(r.closed(), 0);
   assert.equal(({} as Row).entity_id, undefined);
+});
+
+test("what's planted says when it's ready, and not knowing isn't the same as nothing", () => {
+  const at = (micros: unknown) => [1, { __timestamp_micros_since_unix_epoch__: micros }], row = (entity_id: string, placeable_id: unknown = 5) => ({ entity_id, placeable_id });
+  const timer = (entity_id: string, scheduled_at: unknown) => ({ entity_id, scheduled_at });
+  assert.deepEqual(toPlanted({ placeable_state: [row(me), row('2'), row('3')], placeable_growth_timer: [timer(me, at(5_000_000)), timer('3', [0, {}])] }), [{ id: me, what: 5, until: 5000 }, { id: '2', what: 5, until: null }, { id: '3', what: 5, until: null }]);
+  assert.deepEqual([toPlanted({}), toPlanted({ placeable_state: [] }), toPlanted({ placeable_state: [row(me, '?')] })], [null, [], []]);
 });

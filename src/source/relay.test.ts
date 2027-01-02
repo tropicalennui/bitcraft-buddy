@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { Live } from '../shared/model.ts';
 import { createRelay } from './relay.ts';
 
 // All made up.
@@ -19,11 +20,11 @@ const relay = (claimStatus: number, health: unknown = { ready: true, regions: [{
   }) as typeof fetch,
 });
 
-test('the live connection says what a player has learned', async () => {
-  const asked: string[] = [], tables = { equipment_state: [{ equipment_slots: [] }], knowledge_secondary_state: [{ entries: [[5, [2, []]], [6, [1, []]]] }] };
+test('the live connection says what a player has learned and planted', async () => {
+  const asked: string[] = [], tables = { equipment_state: [{ equipment_slots: [] }], knowledge_secondary_state: [{ entries: [[5, [2, []]], [6, [1, []]]] }], placeable_state: [{ entity_id: '8', placeable_id: 51 }], placeable_growth_timer: [] };
   const { follow } = createRelay({ names: async () => () => 'Stick', listen: (_region, queries, answer) => { asked.push(...queries); answer(tables); return () => {}; } });
-  const live = await new Promise<{ learned: number[] | null }>((done) => { follow({ id: me, name: 'Mosswick', region: 4, online: null, lastActive: null }, done); });
-  assert.deepEqual(live.learned, [5]);
+  const live = await new Promise<Live>((done) => { follow({ id: me, name: 'Mosswick', region: 4, online: null, lastActive: null }, done); });
+  assert.deepEqual([live.learned, live.planted], [[5], [{ id: '8', what: 51, until: null }]]);
   assert.ok(asked.includes(`SELECT * FROM knowledge_secondary_state WHERE entity_id = ${me}`));
 });
 

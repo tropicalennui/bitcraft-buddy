@@ -3,12 +3,12 @@ import type { Catalogue } from '../gamedata/items.ts';
 import type { Book } from '../planner/book.ts';
 import { addGoal, countAll, moveGoal, progress, removeGoal, setQuantity, settle } from '../planner/goals.ts';
 import { counted, readPrefs, type Prefs } from '../shared/inventory.ts';
-import type { AppState, Goal, GoalNow, Item, Live, Location, Snapshot } from '../shared/model.ts';
+import type { AppState, Goal, GoalNow, Item, Live, Location, Planted, Snapshot } from '../shared/model.ts';
 import type { GameSource } from '../source/relay.ts';
 import type { Backup } from '../store/backup.ts';
 import type { Store } from '../store/store.ts';
 import { createGrind } from './grind.ts';
-import { holdLate } from './late.ts';
+import { holdHarvests, holdLate } from './late.ts';
 import { createPoller } from './poller.ts';
 import type { Tabs } from './tabs.ts';
 
@@ -20,11 +20,19 @@ type Which = Pick<Item, 'type' | 'id'>;
 const otherCrafts = (snapshot: Snapshot | null, live: Live) =>
   !!snapshot && snapshot.crafts.filter((c) => c.passive && !c.missing).map((c) => c.id).sort().join() !== Object.keys(live.crafts).sort().join();
 
+/** Whether anything was planted, harvested, or moved on a stage. Not knowing what was there before doesn't count. */
+function otherPlants(before: Planted[] | null | undefined, now: Planted[] | null): boolean {
+  const all = (planted: Planted[]) => planted.map((p) => `${p.id} ${p.what}`).sort().join();
+  return !!before && !!now && all(before) !== all(now);
+}
+
 export function createApp({ source, items, book, store, tabs, reload, dev = false }: {
   source: GameSource; items: () => Promise<Catalogue>; book: () => Promise<Book>; store: Store; tabs: Tabs<News>; reload: () => void; dev?: boolean;
 }) {
   const screens = new Set<(state: AppState) => void>();
   let failing = false, leading = false, telling = false;
+  /** Whether what's saved as planted has matched the live connection. Until then, something gone may have been harvested long ago. */
+  let sure = false;
   let live: Live | null = null, about = store.player()?.id, followed = '', asked = '', unfollow = () => {};
   const grind = createGrind(items, book, () => ({ skills: store.snapshot()?.skills, learned: live?.learned ?? null, hide: store.prefs().hide }));
 
@@ -66,6 +74,7 @@ export function createApp({ source, items, book, store, tabs, reload, dev = fals
     if (player?.id !== about) {
       about = player?.id;
       live = null;
+      sure = false;
       failing = false;
     }
     if (player) void grind.load().then((changed) => { if (changed) tell(); });
@@ -85,6 +94,15 @@ export function createApp({ source, items, book, store, tabs, reload, dev = fals
     tabs.post({ kind: 'changed' });
     catchUp();
   }
+  /** The first refresh can arrive before the live connection does. Then what's planted is added to it, or checked against it. */
+  function pair({ planted }: Live) {
+    const snapshot = store.snapshot();
+    if (!snapshot || !planted || otherPlants(snapshot.planted, planted)) return;
+    sure = true;
+    if (snapshot.planted) return;
+    // It's saved with the next refresh anyway, so it's no loss if there's no room.
+    try { store.saveSnapshot({ ...snapshot, planted }); } catch { /* full */ }
+  }
   /** Keeps the live connection on the right player and region. */
   function tune() {
     const player = store.player();
@@ -94,9 +112,11 @@ export function createApp({ source, items, book, store, tabs, reload, dev = fals
     followed = want;
     unfollow = want ? source.follow(player!, (fresh) => {
       // The first answer after opening or taking over may already differ from the last refresh.
+      const plants = otherPlants((live ?? store.snapshot())?.planted, fresh.planted);
       const moved = live ? JSON.stringify(fresh.crafts) !== JSON.stringify(live.crafts) : otherCrafts(store.snapshot(), fresh);
       live = fresh;
-      if (moved) poller.soon();
+      pair(fresh);
+      if (moved || plants) poller.soon();
       spread();
       tell();
     }) : () => {};
@@ -107,10 +127,13 @@ export function createApp({ source, items, book, store, tabs, reload, dev = fals
     failing = !fresh;
     if (fresh) {
       try {
-        const set = holdLate(store.snapshot(), fresh, grind.gives);
+        const last = store.snapshot(), set = holdLate(last, fresh, grind.gives), now = live?.planted;
         store.savePlayer(fresh.player);
-        store.saveSnapshot(set);
-        if (set.crafts.some((c) => c.missing)) poller.soon();
+        // Kept with the rest, so what's in the ground still counts while the page reloads.
+        const planted = now ? (sure ? holdHarvests(last, fresh, now, grind.harvest) : now) : last?.planted;
+        store.saveSnapshot({ ...set, ...(planted && { planted }) });
+        sure = !!now;
+        if (set.crafts.some((c) => c.missing) || planted?.some((p) => p.missing)) poller.soon();
         saveGoals();
       } catch (e) {
         // Usually no room left. The last complete set is still there.

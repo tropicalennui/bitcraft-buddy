@@ -12,7 +12,7 @@ const recipe = (id: number, gives: [number, number][], uses: [number, number][],
 function bookOf(recipes: Recipe[], more: Partial<Book> = {}): Book {
   const makes: Book['makes'] = {};
   for (const r of recipes) for (const g of Object.keys(r.gives) as Key[]) (makes[g] ??= []).push(r.id);
-  return { recipes: Object.fromEntries(recipes.map((r) => [r.id, r])), makes, sources: { [k(1)]: trunks, [k(7)]: { ...trunks, main: false, average: 0.01 } }, tiers: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => [k(i), 1])), currency: [k(9)], knowledge: {}, ...more };
+  return { recipes: Object.fromEntries(recipes.map((r) => [r.id, r])), makes, sources: { [k(1)]: trunks, [k(7)]: { ...trunks, main: false, average: 0.01 } }, tiers: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => [k(i), 1])), currency: [k(9)], knowledge: {}, patches: {}, ...more };
 }
 const usual = [
   recipe(1, [[2, 6]], [[1, 1]]), recipe(2, [[3, 1]], [[2, 3]]), recipe(3, [[4, 10]], [[3, 1]]),
@@ -260,4 +260,98 @@ test("leftovers from a fish need a whole school's bait, not a share of it", () =
 
 test('having some of the bait only means getting the rest', () => {
   assert.deepEqual(run(pond(), [goal(8, 5)], [pile('you', [[4, 4]])]), ['1 gather 2 x6', '2 make 4 x6', '3 gather 8 x5']);
+});
+
+// Bulbs 11 give oil 12. They grow from wild seeds 13 or their own 14, with fertiliser 15 and water 16. Water is a bucket 17, filled.
+// Big bulbs 21 only grow from their own seeds 24, and five bulb seeds make one of those. Each patch gives 7.5 seeds back.
+const some = (average: number) => ({ average, sure: false });
+const crop = (id: number, start: number, own: number, gives: Recipe['gives'], more: Partial<Recipe> = {}): Recipe =>
+  ({ ...recipe(id, [], [[start, 5], [15, 3], [16, 1]]), word: 'Plant', skill: 'Farming', trains: 'Farming', gives, grow: { crop: k(own - 3), own: [k(own), 5], returns: 7.5, how: ['fertilise', 'water'] }, ...more });
+const bulbs = crop(-1, 13, 14, { [k(14)]: some(7.5), [k(11)]: some(37.5), [k(12)]: some(1) }), bigBulbs = crop(-2, 24, 24, { [k(21)]: some(37.5), [k(22)]: some(1) });
+const wildSeeds: Source = { ...trunks, word: 'Dig', found: { place: 'Wild Bulb', each: 5, sure: true } };
+const farmOf = (...more: Recipe[]) => bookOf([bulbs, bigBulbs, recipe(20, [[24, 1]], [[14, 5]]), recipe(21, [[16, 1]], [[17, 1]], { word: 'Fill' }), recipe(22, [[17, 1]], [[3, 1]]), ...more],
+  { sources: { [k(3)]: trunks, [k(13)]: wildSeeds, [k(15)]: trunks }, tiers: Object.fromEntries([3, 11, 12, 13, 14, 15, 16, 17, 21, 22, 24].map((i) => [k(i), 1])) });
+const supplies: [number, number][] = [[15, 5000], [16, 5000]];
+/** Like `say`, with the patches, rounds and seeds of each planting. */
+const sayField = (s: Step) => [say(s), ...(s.field ? [`${s.field.count} patches`, ...(s.field.rounds > 1 ? [`${s.field.rounds} rounds`] : []), ...(s.kind === 'make' ? [s.uses.map(([u, n]) => `${u.slice(5)}x${n}`).join(' ')] : [])] : [])].join(', ');
+const farmed = (goals: Goal[], has: [number, number][] = [], under: Coming[] = [], book = farmOf()) => createPlanner(book).plan(goals, [pile('you', has)], under).map(sayField);
+const farmedSteps = (book: Book) => createPlanner(book).plan([goal(24, 25)], [pile('you', supplies)]);
+/** A patch in the ground gives the crop and its seeds. */
+const patch = (id: string, state: Coming['state'], uses: Recipe['uses'] = [], until: number | null = null): Coming[] =>
+  [[11, 37.5], [14, 7.5]].map(([i, quantity]) => coming(state, i, quantity, { place: '', about: true, trains: 'Farming', until, patch: { id, recipe: -1, uses } }));
+
+test('with nothing, wild seeds are gathered first, and everything else is ready before planting', () => {
+  assert.deepEqual(farmed([goal(11, 300)]), ['1 gather 13 x40', '1 gather 3 x8', '2 make 17 x8', '3 make 16 x8', '3 gather 15 x24', '4 make 11 x300, 8 patches, 13x40 15x24 16x8']);
+});
+
+test('filling is sorted with gathering, and empty buckets are used before making more', () => {
+  const steps = createPlanner(farmOf()).plan([goal(11, 300)], [pile('you', [[13, 40], [15, 24], [17, 5]])]);
+  assert.deepEqual(steps.map(say), ['1 gather 3 x3', '2 make 17 x3', '3 make 16 x8', '4 make 11 x300']);
+  const both = createPlanner(farmOf()).plan([goal(4, 1), goal(16, 1)], [pile('you', [[17, 1], [3, 1]])]);
+  assert.deepEqual(both.map(say), ['1 gather 4 x1', '1 make 16 x1']);
+});
+
+test("the crop's own seeds are planted first, and wild seeds are gathered for the rest", () => {
+  assert.deepEqual(farmed([goal(11, 300)], [...supplies, [14, 13]]), ['1 gather 13 x30', '1 make 11 x75, 2 patches, 14x10 15x6 16x2', '2 make 11 x225, 6 patches, 13x30 15x18 16x6']);
+  assert.deepEqual(farmed([goal(11, 75)], [...supplies, [14, 5], [13, 5]]), ['1 make 11 x37, 1 patches, 14x5 15x3 16x1', '1 make 11 x37, 1 patches, 13x5 15x3 16x1'], 'two kinds of seed are two lines');
+});
+
+test('a crop without wild seeds is planted again, with fertiliser and water for every round', () => {
+  assert.deepEqual(farmed([goal(21, 375)], [...supplies, [24, 5]]), ['1 make 21 x375, 10 patches, 5 rounds, 24x5 15x30 16x10']);
+  assert.deepEqual(farmed([goal(21, 375)], [...supplies, [24, 50]]), ['1 make 21 x375, 10 patches, 24x50 15x30 16x10'], 'enough seeds is one round');
+  assert.deepEqual(farmed([goal(21, 375)], [...supplies, [14, 90]]), ['1 make 24 x5', '2 make 21 x375, 10 patches, 5 rounds, 24x5 15x30 16x10'], 'none means making enough for one patch');
+  assert.deepEqual(farmed([goal(21, 37)], [...supplies, [24, 3], [14, 90]]), ['1 make 24 x2', '2 make 21 x37, 1 patches, 24x5 15x3 16x1'], 'so does having too few');
+});
+
+test('two goals that need the same crop share its seeds', () => {
+  const book = farmOf(recipe(30, [[10, 1]], [[21, 75]]), recipe(31, [[3, 1]], [[21, 75], [22, 1]]));
+  const steps = createPlanner(book).plan([goal(21, 75), goal(10, 1)], [pile('you', [...supplies, [24, 5]])]);
+  assert.deepEqual(steps.map(sayField), ['1 make 21 x150, 4 patches, 3 rounds, 24x5 15x12 16x4', '2 make 10 x1']);
+  assert.deepEqual(steps[0].shares.map((s) => [s.goal, s.quantity, s.field?.count, s.field?.rounds]), [[k(21), 75, 2, 2], [k(10), 75, 2, 2]]);
+  assert.deepEqual(farmed([goal(21, 75), goal(22, 1)], [...supplies, [24, 5]], [], book), ['1 make 21 x75, 2 patches, 2 rounds, 24x5 15x6 16x2', '2 make 22 x1, 1 patches, 24x5 15x3 16x1'], 'something else from them waits for the harvest');
+});
+
+test('seeds for a higher tier are grown too, from just enough for one patch', () => {
+  assert.deepEqual(farmed([goal(24, 25)], supplies), ['1 gather 13 x20', '2 make 14 x30, 4 patches, 13x20 15x12 16x4', '3 make 24 x5', '4 make 24 x25, 8 patches, 5 rounds, 24x5 15x24 16x8']);
+  assert.deepEqual(farmed([goal(24, 6)], [...supplies, [14, 30]]), ['1 make 24 x6'], 'unless there is enough to make them all');
+  assert.deepEqual(farmed([goal(24, 50)], [...supplies, [24, 12]]), ['1 make 24 x52, 16 patches, 5 rounds, 24x10 15x48 16x16'], 'what the goal has already is planted');
+  const steps = createPlanner(farmOf()).plan([goal(24, 50)], [pile('you', supplies), pile('Bank', [[24, 12]])]);
+  assert.equal(say(steps[0]), '1 collect 24 x12 from Bank');
+});
+
+test('patches in the ground count, and each only once', () => {
+  const ground = [...patch('a', 'wait', [], 900), ...patch('b', 'wait', [], 500), ...patch('c', 'ready'), ...patch('d', 'started', [[k(16), 1]]), ...patch('e', 'started', [[k(15), 3], [k(16), 1]])];
+  assert.deepEqual(farmed([goal(11, 180)], [[16, 2], [15, 3]], ground), ['1 wait 11 x75 from , 2 patches', '1 collect 11 x37 from , 1 patches', '1 make 11 x37, 1 patches, 16x1', '1 make 11 x30, 1 patches, 15x3 16x1']);
+  const steps = createPlanner(farmOf()).plan([goal(11, 180)], [], ground), [wait] = steps;
+  assert.ok(wait?.kind === 'wait');
+  assert.deepEqual([wait.until, wait.trains], [900, 'Farming'], 'all done when the last one is');
+  assert.deepEqual(farmed([goal(11, 50)], supplies, patch('a', 'wait')), ['1 wait 11 x37 from , 1 patches', '1 gather 13 x5', '2 make 11 x37, 1 patches, 13x5 15x3 16x1'], 'the rest is planted');
+  const mash = farmOf(recipe(30, [[10, 1]], [[11, 20]]));
+  const [one] = createPlanner(mash).plan([goal(11, 10), goal(10, 1)], [], patch('a', 'wait'));
+  assert.deepEqual([one.quantity, one.field?.count, one.shares.map((s) => [s.quantity, s.field?.count])], [30, 1, [[10, 1], [20, 1]]]);
+});
+
+test('two goals with a share in one patch only look after it once', () => {
+  const mash = farmOf(recipe(30, [[10, 1]], [[11, 20]]));
+  const steps = createPlanner(mash).plan([goal(11, 10), goal(10, 1), goal(14, 2)], [pile('Bank', [[16, 9]])], patch('a', 'started', [[k(16), 1]]));
+  assert.deepEqual(steps.map(say), ['1 collect 16 x1 from Bank', '2 make 11 x30', '3 make 10 x1']);
+  assert.deepEqual(steps.map((s) => s.shares.length), [3, 3, 1]);
+});
+
+test('seeds from the harvest are planted again, without a second line for the same patch', () => {
+  const big = patch('a', 'wait').map((c) => ({ ...c, key: c.key === k(11) ? k(21) : k(24), patch: { ...c.patch!, recipe: -2 } }));
+  assert.deepEqual(farmed([goal(21, 300)], supplies, big), ['1 wait 21 x37 from , 1 patches', '2 make 21 x262, 7 patches, 4 rounds, 24x5 15x21 16x7']);
+  assert.deepEqual(farmed([goal(22, 1)], supplies, big), ['1 wait 24 x5 from , 1 patches', '2 make 22 x1, 1 patches, 24x5 15x3 16x1'], 'but it says what to wait for when nothing else does');
+});
+
+test('patches are whole for each goal, with everything that goes on them', () => {
+  const steps = createPlanner(farmOf()).plan([goal(22, 5), goal(21, 150)], [pile('you', [...supplies, [14, 90]])]);
+  const filtered = steps.flatMap((s) => s.shares.filter((o) => o.goal === k(21)).map((o) => [o.field?.count, o.uses.map(([, n]) => n).join()]));
+  assert.deepEqual(filtered, [[undefined, '25'], [1, '5,3,1'], [4, '5,12,4']], 'the seeds to start with are the same for any number of patches');
+});
+
+test('seeds from an earlier harvest are grown on, and ones that hardly multiply are made', () => {
+  assert.deepEqual(farmed([goal(21, 37), goal(24, 25)], [...supplies, [14, 90]]), ['1 make 24 x5', '2 make 21 x37, 1 patches, 24x5 15x3 16x1', '3 make 24 x25, 8 patches, 5 rounds, 24x5 15x24 16x8']);
+  const poor = { ...bigBulbs, grow: { ...bigBulbs.grow!, returns: 5.5 } };
+  assert.equal(say(farmedSteps(bookOf([poor, recipe(20, [[24, 1]], [[14, 5]])], { sources: { [k(14)]: trunks } })).at(-1)!), '2 make 24 x25');
 });

@@ -10,7 +10,7 @@ const source = (average: number, main = true): Source => ({ word: 'Gather', skil
 function bookOf(recipes: Recipe[], more: Partial<Book> = {}): Book {
   const makes: Book['makes'] = {};
   for (const r of recipes) for (const g of Object.keys(r.gives) as Key[]) (makes[g] ??= []).push(r.id);
-  return { recipes: Object.fromEntries(recipes.map((r) => [r.id, r])), makes, sources: { [k(1)]: source(1) }, tiers: Object.fromEntries([1, 2, 3, 4, 5, 6].map((i) => [k(i), 0])), currency: [], knowledge: {}, ...more };
+  return { recipes: Object.fromEntries(recipes.map((r) => [r.id, r])), makes, sources: { [k(1)]: source(1) }, tiers: Object.fromEntries([1, 2, 3, 4, 5, 6].map((i) => [k(i), 0])), currency: [], knowledge: {}, patches: {}, ...more };
 }
 const chosen = (book: Book, able?: Able) => Object.fromEntries([...simplest(book, able).recipe].map(([key, id]) => [key.slice(5), id]));
 

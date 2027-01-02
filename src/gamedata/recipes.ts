@@ -1,18 +1,19 @@
 import type { Word } from '../shared/model.ts';
-import type { Book, First, Key, Source } from '../planner/book.ts';
+import type { Book, First, Found, Key, Source } from '../planner/book.ts';
+import { cropsFrom, type Crops, type Planting } from './crops.ts';
 import { createKept, type Row } from './download.ts';
 import { createOpener, createOrBetter, key, list, type Stack } from './rewards.ts';
 import type { Shelf } from './shelf.ts';
 import { craftWord, gatherWord } from './words.ts';
 
-interface Tables { items: Row[]; cargo: Row[]; lists: Row[]; crafting: Row[]; extraction: Row[]; resources: Row[]; skills: Row[]; stations: Row[]; knowledge: Row[] }
+interface Tables extends Planting { items: Row[]; cargo: Row[]; lists: Row[]; crafting: Row[]; extraction: Row[]; resources: Row[]; skills: Row[]; stations: Row[]; knowledge: Row[] }
 
 /** Where things come from when the game data has no recipe for them. */
 const BY_TAG: Record<string, { skill: string; word: Word }> = { Animal: { skill: 'Hunting', word: 'Hunt' }, 'Trade Good': { skill: 'Merchanting', word: 'Buy' } };
 /** Gathering that gives something this much less often than the resource's main item is only a lucky extra. */
 const MAIN = 0.25;
 
-/** "The Art of Cheating". Recipes that need it are the developers' own. For plants you farm, that's the only kind there is, as planting isn't a recipe. */
+/** "The Art of Cheating". Recipes that need it are the developers' own. */
 const CHEATING = 12345;
 
 type Names = Map<number, string>;
@@ -82,8 +83,8 @@ function firstsFrom(extraction: Row[], resources: Row[]): Map<number, First> {
   return firsts;
 }
 
-function sourcesFrom({ extraction, resources }: Tables, open: Open, skillName: Names): Book['sources'] {
-  const sources: Book['sources'] = {}, firsts = firstsFrom(extraction, resources);
+function sourcesFrom({ extraction, resources }: Tables, makes: Book['makes'], open: Open, skillName: Names): Book['sources'] {
+  const sources: Book['sources'] = {}, firsts = firstsFrom(extraction, resources), usedUp = new Map<Source, Key[]>();
   for (const r of extraction) {
     const found = list<{ item_stack: Stack; probability: number }>(r.extracted_item_stacks)
       .flatMap((e) => [...open([e.item_stack])].map(([k, y]) => ({ k, chance: Math.min(1, y.chance * e.probability), average: y.average * e.probability })));
@@ -91,8 +92,10 @@ function sourcesFrom({ extraction, resources }: Tables, open: Open, skillName: N
     for (const { k, chance, average } of found) {
       const one: Source = { word: gatherWord(r.verb_phrase), skill, level, trains, main: chance >= top * MAIN, average, ...(first && { first }) };
       if (chance > 0 && isBetter(one, sources[k])) sources[k] = one;
+      usedUp.set(one, list<Stack>(r.consumed_item_stacks).map(key));
     }
   }
+  for (const s of Object.values(sources)) if (usedUp.get(s)?.some((u) => !sources[u] && !makes[u])) s.hard = true;
   return sources;
 }
 
@@ -104,16 +107,55 @@ function addUngathered(sources: Book['sources'], things: [Key, Row][]): void {
   }
 }
 
+/** Planting replaces the ways the game data has of getting a crop: the developers' own, and husking a whole plant, which players can't get. */
+function withoutPlants(crafting: Row[], { raw, gives }: Crops): Row[] {
+  const uses = (r: Row) => list<Stack>(r.consumed_item_stacks).map(key), makes = (r: Row) => list<Stack>(r.crafted_item_stacks).map(key);
+  const plants = new Set(crafting.filter((r) => makes(r).some((k) => raw.has(k))).flatMap(uses));
+  return crafting.filter((r) => ![...uses(r), ...makes(r)].some((k) => plants.has(k)) && !(list<number>(r.required_knowledges).includes(CHEATING) && makes(r).some((k) => gives.has(k))));
+}
+
+/** The places something can be gathered, with what each gives for one swing. Some only give it once the whole thing is gone. */
+function* places({ extraction, resources }: Tables, open: Open): Generator<{ r: Row; k: Key; average: number; found: Found }> {
+  const resource = new Map(resources.map((r) => [Number(r.id), r]));
+  for (const r of extraction) {
+    const from = resource.get(Number(r.resource_id)), swings = Number(from?.max_health);
+    if (!from || typeof from.name !== 'string' || !(swings > 0)) continue;
+    for (const [k, y] of open(list<Stack>(from.on_destroy_yield))) yield { r, k, average: y.average / swings, found: { place: from.name, each: y.average, sure: y.sure } };
+    for (const e of list<{ item_stack: Stack; probability: number }>(r.extracted_item_stacks)) {
+      for (const [k, y] of open([e.item_stack])) yield { r, k, average: y.average * e.probability, found: { place: from.name, each: y.average * e.probability * swings, sure: false } };
+    }
+  }
+}
+
+/** Says where to find wild seeds, and anything that's only a lucky find but is needed to make a crop's seeds. */
+function addFound({ recipes, makes, sources }: Pick<Book, 'recipes' | 'makes' | 'sources'>, tables: Tables, { wild, recipes: crops }: Crops, open: Open, skillName: Names): void {
+  const makeSeeds = crops.flatMap(({ grow }) => (grow && makes[grow.own[0]]) ?? []);
+  const rare = new Set(makeSeeds.flatMap((id) => recipes[id]?.uses ?? []).map(([k]) => k).filter((k) => sources[k]?.main === false));
+  const best = new Map<Key, number>();
+  for (const { r, k, average, found } of places(tables, open)) {
+    if (!(wild.has(k) || rare.has(k)) || average <= (best.get(k) ?? 0)) continue;
+    best.set(k, average);
+    const [skill, level] = needs(r, skillName);
+    sources[k] = wild.has(k) ? { word: gatherWord(r.verb_phrase), skill, level, trains: trainsOf(r, skillName), main: true, average, found } : { ...sources[k]!, found: { ...found, each: null } };
+  }
+}
+
 export function toBook(tables: Tables): Book {
   const { items, cargo, lists, skills, knowledge } = tables;
   const open = createOpener(items, lists), skillName = namesOf(skills);
   const things = [...items.map((i): [Key, Row] => [`Item:${Number(i.id)}`, i]), ...cargo.map((c): [Key, Row] => [`Cargo:${Number(c.id)}`, c])];
 
-  const { recipes, makes } = recipesFrom(tables, open, skillName), sources = sourcesFrom(tables, open, skillName);
+  const crops = cropsFrom(tables, { open, needs: (r) => needs(r, skillName), trains: (r) => trainsOf(r, skillName) });
+  const { recipes, makes } = recipesFrom({ ...tables, crafting: withoutPlants(tables.crafting, crops) }, open, skillName), sources = sourcesFrom(tables, makes, open, skillName);
+  for (const r of crops.recipes) {
+    recipes[r.id] = r;
+    for (const k of Object.keys(r.gives) as Key[]) (makes[k] ??= []).push(r.id);
+  }
+  addFound({ recipes, makes, sources }, tables, crops, open, skillName);
   addUngathered(sources, things);
   const needed = new Set(Object.values(recipes).flatMap((r) => r.learn));
   return {
-    recipes, makes, sources,
+    recipes, makes, sources, patches: crops.patches,
     tiers: Object.fromEntries(things.map(([k, row]) => [k, Math.max(0, Number(row.tier))])),
     currency: things.filter(([, row]) => row.tag === 'Currency').map(([k]) => k),
     knowledge: Object.fromEntries(knowledge.filter((n) => needed.has(Number(n.id))).map((n) => [Number(n.id), String(n.name)])),
@@ -121,10 +163,11 @@ export function toBook(tables: Tables): Book {
 }
 
 /** Change the number in the name whenever `Book` changes, so an older kept file isn't used. */
-export const createBook = (shelf: Shelf, get?: typeof fetch) => createKept(shelf, 'recipes-7', async (download) => {
+export const createBook = (shelf: Shelf, get?: typeof fetch) => createKept(shelf, 'recipes-9', async (download) => {
   // One at a time: the biggest is 12 MB, and there's no hurry.
   const items = await download('item_desc'), cargo = await download('cargo_desc'), lists = await download('item_list_desc');
   const extraction = await download('extraction_recipe_desc'), resources = await download('resource_desc'), skills = await download('skill_desc'), stations = await download('building_type_desc');
   const knowledge = await download('secondary_knowledge_desc');
-  return toBook({ items, cargo, lists, extraction, resources, skills, stations, knowledge, crafting: await download('crafting_recipe_desc') });
+  const placing = await download('placeable_placement_desc'), tending = await download('placeable_interaction_desc'), growing = await download('placeable_growth_desc');
+  return toBook({ items, cargo, lists, extraction, resources, skills, stations, knowledge, placing, tending, growing, crafting: await download('crafting_recipe_desc') });
 }, get);

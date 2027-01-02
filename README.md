@@ -9,7 +9,7 @@ It runs entirely in your browser. There's no account and no server, and it can't
 ## What it does
 
 - **To Do:** a list of what you want to make, in order of importance
-- **Grind:** every step to get there, split into stages, using what you already have. Crafts you've started count too. Where there's more than one recipe, you choose, and it remembers. It marks what you haven't learned or can't make yet, and you can hide those recipes. You can filter it by To Do item, action and skill
+- **Grind:** every step to get there, split into stages, using what you already have. Crafts you've started and crops you've planted count too. Where there's more than one recipe, you choose, and it remembers. It marks what you haven't learned or can't make yet, and you can hide those recipes. You can filter it by To Do item, action and skill
 - **My Inventory:** your pockets, bank, house, vehicles, and any claims you follow, in one place
 
 ## Your data

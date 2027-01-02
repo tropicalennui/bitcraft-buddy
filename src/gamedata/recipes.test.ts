@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { simplest } from '../planner/book.ts';
 import { toBook } from './recipes.ts';
 
 const item = (id: number, name: string, more = {}) => ({ id, name, tier: 1, rarity: 'Common', tag: '', item_list_id: 0, ...more });
@@ -23,6 +24,7 @@ const book = toBook({
   skills: [{ id: 1, name: 'ANY' }, { id: 5, name: 'Mining' }, { id: 6, name: 'Smithing' }],
   stations: [{ id: 21, name: 'Kiln' }],
   knowledge: [{ id: 9, name: 'Tool Bundle' }, { id: 10, name: 'A Good Story' }],
+  placing: [], tending: [], growing: [],
 });
 
 test('random outputs are opened up, with their averages', () => {
@@ -69,7 +71,7 @@ test("a skill only counts as improved when there's experience in it, which there
   assert.deepEqual([book.sources['Item:1'].trains, book.sources['Item:9'].trains], ['Mining', 'Hunting']);
 });
 
-const nothing = { items: [], cargo: [], lists: [], crafting: [], extraction: [], resources: [], skills: [], stations: [], knowledge: [] };
+const nothing = { items: [], cargo: [], lists: [], crafting: [], extraction: [], resources: [], skills: [], stations: [], knowledge: [], placing: [], tending: [], growing: [] };
 const pick = (probability: number, ...items: object[]) => ({ probability, items });
 
 test('a random reward can hold another one', () => {
@@ -162,4 +164,60 @@ test('the word and level are for the easiest place, whatever order the game list
 
 test("merchants' things say Buy", () => {
   assert.equal(toBook({ ...nothing, items: [{ ...item(1, 'Salt'), tag: 'Trade Good' }] }).sources['Item:1']?.word, 'Buy');
+});
+
+/** Bulbs grow from wild seeds or their own, and give oil now and then. Each step turns the patch into the next number. */
+const farm = () => {
+  const sown = (id: number, seed: number, first: number) => ({ id, placed_placeable_id: first, input_item: stack(seed, 5), level_requirements: [{ skill_id: 5, level: 6 }] });
+  const tend = (placeable_id: number, verb_phrase: string, used: object[], into: number, got: object[] = []) => ({ placeable_id, verb_phrase, consumed_item_stacks: used, on_destroy_outcomes: into ? [{ placeable_id: into }] : [], on_destroy_yield: got, experience_per_progress: [{ skill_id: 5, quantity: 1 }] });
+  const patch = (first: number) => [tend(first, 'Fertilizer', [stack(3, 3)], first + 1), tend(first + 1, 'Water', [stack(4, 1)], first + 2, [stack(5, 1)]), tend(first + 3, 'Harvest', [], 0, [stack(6, 5)])];
+  const grow = (first: number) => ({ placeable_id: first + 2, outcomes_v2: [{ placeable_id: first + 3 }] });
+  return {
+    ...nothing, skills: [{ id: 5, name: 'Farming' }, { id: 6, name: 'Foraging' }],
+    items: [item(1, 'Wild Seeds'), item(2, 'Bulb Seeds'), item(3, 'Fertilizer'), item(4, 'Full Bucket'), item(5, 'Empty Bucket'), item(6, 'Bulb Products', { item_list_id: 1 }), item(7, 'Bulb'), item(8, 'Oil'), item(9, 'Whole Plant'), item(10, 'Rare Berry'), item(11, 'Berry'), item(12, 'Net')],
+    lists: [{ id: 1, possibilities: [pick(1, stack(2, 2), stack(7, 8)), pick(1, stack(2, 1), stack(7, 6), stack(8, 1))] }],
+    // Husking a whole plant, two of the developers' own, a real way to make seeds, and a real use for bulbs.
+    crafting: [craft(1, [stack(9, 1)], [stack(6, 1)]), craft(2, [stack(1, 3)], [stack(9, 1)], { required_knowledges: [12345] }), craft(3, [stack(7, 15)], [stack(8, 1)], { required_knowledges: [12345] }), craft(4, [stack(10, 10)], [stack(2, 1)]), craft(5, [stack(7, 2)], [stack(11, 1)])],
+    placing: [sown(70, 2, 100), sown(71, 1, 200), { id: 72, placed_placeable_id: 300, input_item: stack(12, 1), level_requirements: [] }],
+    tending: [...patch(100), ...patch(200), tend(300, 'Collect', [], 0, [stack(12, 1)])], growing: [grow(100), grow(200), { placeable_id: 300, outcomes_v2: [{ placeable_id: 301 }] }],
+    resources: [{ id: 1, name: 'Wild Bulb', max_health: 100, on_destroy_yield: [stack(1, 5)] }, { id: 2, name: 'Berry Bush', max_health: 400 }],
+    extraction: [{ id: 1, resource_id: 1, verb_phrase: 'Dig Up', level_requirements: [{ skill_id: 6, level: 1 }], experience_per_progress: [{ skill_id: 6, quantity: 1 }], extracted_item_stacks: [] },
+      { id: 2, resource_id: 2, verb_phrase: 'Gather', level_requirements: [{ skill_id: 6, level: 1 }], extracted_item_stacks: [{ item_stack: stack(11, 1), probability: 1 }, { item_stack: stack(10, 1), probability: 0.001 }] }],
+  };
+};
+
+test('a crop is one recipe, which starts from wild seeds when there are any', () => {
+  const { recipes, makes } = toBook(farm()), plant = recipes[-70];
+  assert.deepEqual([plant.word, plant.skill, plant.level, plant.trains, plant.station], ['Plant', 'Farming', 6, 'Farming', 'Fertile Ground']);
+  assert.deepEqual(plant.uses, [['Item:1', 5], ['Item:3', 3], ['Item:4', 1]]);
+  assert.deepEqual(plant.grow, { crop: 'Item:7', own: ['Item:2', 5], returns: 7.5, how: ['fertilise', 'water'] });
+  assert.deepEqual(plant.gives, { 'Item:2': { average: 7.5, sure: false }, 'Item:7': { average: 35, sure: false }, 'Item:8': { average: 2.5, sure: false } });
+  assert.deepEqual([makes['Item:7'], makes['Item:8'], makes['Item:2']], [[-70], [-70], [4, -70]], "husking and the developers' own are gone, and real recipes stay");
+  assert.deepEqual([recipes[5]?.uses, makes['Item:9']], [[['Item:7', 2]], undefined]);
+});
+
+test('without wild seeds, a crop starts from its own, and never counts as a way to make them', () => {
+  const { recipes, makes } = toBook({ ...farm(), placing: farm().placing.slice(0, 1) });
+  assert.deepEqual([recipes[-70]?.uses[0], recipes[-70]?.gives['Item:2'], makes['Item:2']], [['Item:2', 5], undefined, [4]]);
+});
+
+test('each stage of a planted crop is known, whichever seeds it came from, and other things put down are left out', () => {
+  const { patches } = toBook(farm());
+  assert.deepEqual(patches, Object.fromEntries([100, 200].flatMap((n) => [
+    [n, { recipe: -70, state: 'started', done: 1 }], [n + 1, { recipe: -70, state: 'started', done: 2 }], [n + 2, { recipe: -70, state: 'wait', done: 3 }], [n + 3, { recipe: -70, state: 'ready', done: 4 }],
+  ])));
+});
+
+test('wild seeds say which plant they come from, and so does a rare find that seeds are made with', () => {
+  const { sources } = toBook(farm());
+  assert.deepEqual([sources['Item:1']?.word, sources['Item:1']?.found], ['Dig', { place: 'Wild Bulb', each: 5, sure: true }]);
+  assert.deepEqual([sources['Item:10']?.found, sources['Item:11']?.found], [{ place: 'Berry Bush', each: null, sure: false }, undefined]);
+});
+
+test('gathering that uses up something nobody can say how to get is hard, so another way is used', () => {
+  const sew = (consumed_item_stacks: object[]) => toBook({ ...nothing, items: [item(1, 'Lost Thread'), item(2, 'Lost Cloth'), item(3, 'Cloth'), item(4, 'Fibre')],
+    extraction: [{ id: 1, verb_phrase: 'Sew', consumed_item_stacks, extracted_item_stacks: [{ item_stack: stack(2, 1), probability: 1 }] }, { id: 2, verb_phrase: 'Gather', extracted_item_stacks: [{ item_stack: stack(4, 1), probability: 1 }] }],
+    crafting: [craft(1, [stack(2, 1)], [stack(3, 1)]), craft(2, [stack(4, 20)], [stack(3, 1)])] });
+  const way = (b: ReturnType<typeof sew>) => [b.sources['Item:2']?.hard, simplest(b).recipe.get('Item:3')];
+  assert.deepEqual([way(sew([stack(1, 50)])), way(sew([stack(4, 2)])), way(sew([]))], [[true, 2], [undefined, 1], [undefined, 1]]);
 });

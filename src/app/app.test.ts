@@ -20,7 +20,7 @@ const snapshot = (): Snapshot => ({ player: mosswick, at: Date.now(), places: [{
 
 const book: Book = {
   recipes: { 1: { id: 1, word: 'Fire', skill: 'Carpentry', level: 20, trains: 'Carpentry', uses: [['Cargo:5', 2]], gives: { 'Item:5': { average: 4, sure: true } }, unpacks: false, learn: [], station: 'Kiln', seconds: 60 } },
-  makes: { 'Item:5': [1] }, sources: { 'Cargo:5': { word: 'Chop', skill: 'Forestry', level: 1, trains: 'Forestry', main: true, average: 1 } }, tiers: { 'Item:5': 2, 'Cargo:5': 2 }, currency: [], knowledge: { 7: 'Tool Bundle' },
+  makes: { 'Item:5': [1] }, sources: { 'Cargo:5': { word: 'Chop', skill: 'Forestry', level: 1, trains: 'Forestry', main: true, average: 1 } }, tiers: { 'Item:5': 2, 'Cargo:5': 2 }, currency: [], knowledge: { 7: 'Tool Bundle' }, patches: {},
 };
 const settle = () => new Promise((r) => setTimeout(r, 15));
 const plank = { type: 'Item', id: 5 } as const, crate = { type: 'Cargo', id: 5 } as const;
@@ -28,10 +28,12 @@ const plank = { type: 'Item', id: 5 } as const, crate = { type: 'Cargo', id: 5 }
 /** Tabs of one browser. The first one opened leads until it's told not to. */
 function browser(shelves: Shelves = memory(), recipes: Book = book) {
   const ears: ((m: Message<News>) => void)[] = [], asked: string[] = [], follows: string[] = [], reloads: number[] = [];
-  const live: Live = { gear: [{ wearing: true, items: [] }], professions: [], crafts: {}, learned: null };
+  const live: Live = { gear: [{ wearing: true, items: [] }], professions: [], crafts: {}, learned: null, planted: null };
   const relay = { down: false, answer: snapshot };
   const starts: (() => () => void)[] = [];
   const store = openStore(shelves);
+  /** Lets a test say when the live connection has news. */
+  const ear: { hear: (changed: (live: Live) => void) => void } = { hear: () => {} };
   function open() {
     const me = ears.length;
     let state: AppState | undefined;
@@ -46,14 +48,14 @@ function browser(shelves: Shelves = memory(), recipes: Book = book) {
       source: {
         findPlayers: async () => [mosswick], findClaims: async () => [maple],
         load: async (id, claims) => { asked.push([id, ...claims.map((c) => c.id)].join()); if (relay.down) throw new Error('down'); return relay.answer(); },
-        follow: (p, changed) => { follows.push(`+${p.region}`); queueMicrotask(() => changed(live)); return () => { follows.push(`-${p.region}`); }; },
+        follow: (p, changed) => { follows.push(`+${p.region}`); ear.hear(changed); queueMicrotask(() => changed(live)); return () => { follows.push(`-${p.region}`); }; },
         location: async () => { throw new Error('made-up failure'); },
       },
     });
     app.follow((s) => { state = s; });
     return { app, now: () => state!, lead: () => starts[me]() };
   }
-  return { store, open, asked, follows, live, relay, reloads };
+  return Object.assign(ear, { store, open, asked, follows, live, relay, reloads });
 }
 /** One tab, leading, with the refresh stopped at the end so the test can finish. */
 async function start(t: { after(f: () => void): void }) {
@@ -163,7 +165,7 @@ test('Grind lists the steps, says where things are, and marks skills that are to
     [1, 'gather', 'Plank Package', 1, null, []], [1, 'collect', 'Plank Package', 1, 'Regional Bank', []], [2, 'make', 'Simple Plank', 4, null, ['Carpentry 20']],
   ]);
   assert.deepEqual(steps[2].uses, [{ name: 'Plank Package', quantity: 2 }]);
-  assert.deepEqual(steps[2].shares, [{ goal: 'Item:5', quantity: 4, uses: steps[2].uses }]);
+  assert.deepEqual(steps[2].shares, [{ goal: 'Item:5', quantity: 4, uses: steps[2].uses, patches: null }]);
   assert.deepEqual(steps.map((s) => s.station), [null, null, 'Kiln']);
   assert.deepEqual(steps.map((s) => s.trains), ['Forestry', '', 'Carpentry'], 'collecting improves nothing');
   assert.deepEqual(steps.map((s) => s.word), ['Chop', 'Fetch', 'Fire']);
@@ -272,4 +274,94 @@ test("what's in a cart counts as on you, and fish say what to do to each school"
   const first = { how: 'bait', place: 'school', uses: [{ name: 'Simple Plank', quantity: 3 }] };
   assert.deepEqual(await see('ride'), [[1, 'Fish', 'Plank Package', first]]);
   assert.deepEqual(await see('bank'), [[1, 'Fetch', 'Simple Plank', null], [2, 'Fish', 'Plank Package', first]]);
+});
+
+const bulb = { type: 'Item', id: 5 } as const;
+/** Planks stand in for a crop: 10 seeds from crates, then water. */
+const garden: Book = {
+  ...book, makes: { 'Item:5': [-1] }, patches: { 50: { recipe: -1, state: 'started', done: 1 }, 51: { recipe: -1, state: 'wait', done: 2 }, 52: { recipe: -1, state: 'ready', done: 2 } },
+  sources: { ...book.sources, 'Item:8': { word: 'Gather', skill: '', level: 0, trains: '', main: true, average: 1, found: { place: 'Wild Plank', each: 5, sure: true } } },
+  recipes: { '-1': { id: -1, word: 'Plant', skill: 'Farming', level: 6, trains: 'Farming', uses: [['Item:8', 5], ['Cargo:5', 1]], gives: { 'Item:5': { average: 10, sure: false } }, unpacks: false, learn: [], station: 'Fertile Ground', grow: { crop: 'Item:5', own: ['Item:9', 5], returns: 7, how: ['water'] } } },
+};
+
+test('a crop is planted, grows and is harvested, and something else put down is ignored', async (t) => {
+  const b = browser(memory(), garden), { app, now, lead } = b.open(), { live, store } = b;
+  t.after(lead());
+  app.choosePlayer(mosswick);
+  await settle();
+  store.saveSnapshot({ ...snapshot(), skills: { Farming: 1 } });
+  await app.addGoal(bulb, 20);
+  const see = async (...what: number[]) => {
+    live.planted = what.map((n, i) => ({ id: String(i), what: n, until: 1_000_000 }));
+    app.savePrefs(defaultPrefs());
+    await settle();
+    return (now().grind as StepNow[]).filter((s) => s.item.id === 5 && s.item.type === 'Item').map((s) => [s.kind, s.word, s.quantity, s.trains, s.patches, s.until, s.from]);
+  };
+  const patches = (count: number, planted = true) => ({ count, rounds: 1, planted });
+  assert.deepEqual(await see(99), [['make', 'Plant', 20, 'Farming', patches(2, false), null, null]]);
+  const plant = (now().grind as StepNow[]).at(-1)!, [seeds] = now().grind as StepNow[];
+  assert.deepEqual([plant.uses.map((u) => [u.quantity, u.how]), plant.needs, plant.choice], [[[10, undefined], [2, 'water']], ['Farming 6'], false]);
+  assert.deepEqual(seeds.found, { place: 'Wild Plank', each: 5, sure: true });
+  assert.deepEqual(await see(51, 52), [['wait', 'Wait', 10, 'Farming', patches(1), 1_000_000, null], ['collect', 'Harvest', 10, 'Farming', patches(1), null, null]].toSorted((x, y) => Number(x[0] === 'collect') - Number(y[0] === 'collect')));
+  assert.deepEqual((await see(50, 50))[0], ['make', 'Plant', 20, 'Farming', patches(2), null, null]);
+  assert.deepEqual((now().grind as StepNow[]).at(-1)!.uses.map((u) => u.how), ['water'], "only what's left to do");
+});
+
+test("what's planted is kept for the next visit, until the live connection says otherwise", async (t) => {
+  const b = browser(memory(), garden), tab = b.open();
+  b.live.planted = [{ id: '1', what: 51, until: 5 }];
+  t.after(tab.lead());
+  tab.app.choosePlayer(mosswick);
+  await settle();
+  tab.app.savePrefs({ ...defaultPrefs(), claims: [maple] });
+  await settle();
+  assert.deepEqual(b.store.snapshot()?.planted, b.live.planted);
+  await tab.app.addGoal(bulb, 10);
+  const next = b.open();
+  await settle();
+  assert.deepEqual((next.now().grind as StepNow[]).map((s) => s.word), ['Wait']);
+});
+
+test('a harvest keeps counting until the inventory catches up, and brings the refresh forward', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  const pass = async (ms: number) => { for (let i = 0; i <= ms; i += 500) { t.mock.timers.tick(i ? 500 : 0); for (let n = 0; n < 20; n++) await Promise.resolve(); } };
+  const b = browser(memory(), garden), { app, now, lead } = b.open(), at = (what: number) => ({ id: '1', what, until: null });
+  let tell = () => {};
+  b.live.planted = [at(52)];
+  b.hear = (changed) => { tell = () => changed({ ...b.live }); };
+  t.after(lead());
+  app.choosePlayer(mosswick);
+  await pass(6000);
+  await app.addGoal(bulb, 10);
+  const words = () => (now().grind as StepNow[]).map((s) => s.word);
+  tell();
+  await pass(6000);
+  assert.deepEqual(words(), ['Harvest']);
+  const before = b.asked.length;
+  b.live.planted = [];
+  tell();
+  await pass(0);
+  assert.deepEqual([words(), b.asked.length], [['Harvest'], before]);
+  await pass(6000);
+  assert.ok(b.asked.length > before, 'sooner than the full minute');
+  assert.deepEqual(words(), ['Harvest'], 'the relay is late');
+  b.relay.answer = () => ({ ...snapshot(), places: [{ id: '1', group: 'you', name: 'Pockets', region: 4, items: [planks(9)] }] });
+  await pass(6000);
+  assert.equal(now().snapshot?.planted?.length, 0);
+  assert.equal(now().goals[0].have, 9);
+});
+
+test('a patch in the ground has no recipe to choose, and filling counts as gathering', async (t) => {
+  const other = { ...garden.recipes[-1], id: 2, word: 'Craft' as const, grow: undefined, uses: [['Cargo:5', 1]] as [[`Cargo:${number}`, number]] };
+  const { grow: _, ...craft } = other, water = { ...craft, id: 3, word: 'Fill' as const, gives: { 'Cargo:5': { average: 1, sure: true } }, uses: [['Item:8', 1]] as [[`Item:${number}`, number]] };
+  const b = browser(memory(), { ...garden, makes: { 'Item:5': [-1, 2], 'Cargo:5': [3] }, sources: { 'Item:8': garden.sources['Item:8'] }, recipes: { ...garden.recipes, 2: craft, 3: water } }), { app, now, lead } = b.open();
+  b.live.planted = [{ id: '1', what: 50, until: null }];
+  t.after(lead());
+  app.choosePlayer(mosswick);
+  app.savePrefs({ ...defaultPrefs(), recipes: { 'Item:5': -1 } });
+  await settle();
+  await app.addGoal(bulb, 20);
+  const lines = now().grind as StepNow[];
+  assert.deepEqual(lines.filter((s) => s.word === 'Plant').map((s) => [s.patches?.planted, s.choice]).sort(), [[false, true], [true, false]]);
+  assert.deepEqual([...new Set(lines.filter((s) => s.word === 'Fill').map((s) => s.kind))], ['gather']);
 });

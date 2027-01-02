@@ -9,9 +9,9 @@ const BY_ITSELF = new Map<string | undefined, Word>([
   ['Smelter', 'Smelt'], ['Oven', 'Bake'], ['Kiln', 'Fire'], ['Loom', 'Weave'], ['Tanning Tub', 'Tan'], ['Animal Hutch', 'Breed'], ['Farming Field', 'Grow'], ['Cask', 'Brew'],
   ['Orchard', 'Fertilise'], ['Maple Tree Orchard', 'Fertilise'], ['Apiary', 'Smoke'],
 ]);
-/** `station` is its plain name, without a tier. Filling a bucket at a Well is the Cooking skill too, so the station decides what's cooking. */
+/** `station` is its plain name, without a tier. Filling a bucket at a Well is the Cooking skill too, so the station decides. */
 export function craftWord(station: string | undefined, { unpacks, passive }: { unpacks: boolean; passive: boolean }): Word {
   if (unpacks) return 'Unpack';
   if (passive) return BY_ITSELF.get(station) ?? 'Craft';
-  return station === 'Cooking Station' ? 'Cook' : 'Craft';
+  return station === 'Cooking Station' ? 'Cook' : station === 'Well' ? 'Fill' : 'Craft';
 }

@@ -7,9 +7,9 @@ test("gathering only uses words we've chosen, and Gather for the rest", () => {
   assert.deepEqual(['Collect', 'Collect Fruit', 'Use Sawmill', 'Harvest', 'constructor', undefined].map(gatherWord), Array(6).fill('Gather'));
 });
 
-test('crafts by hand are Cook at a Cooking Station, and Craft anywhere else', () => {
+test('crafts by hand are Cook at a Cooking Station, Fill at a Well, and Craft anywhere else', () => {
   const byHand = { unpacks: false, passive: false };
-  assert.deepEqual(['Cooking Station', 'Well', 'Smithing Station', 'Loom', undefined].map((s) => craftWord(s, byHand)), ['Cook', 'Craft', 'Craft', 'Craft', 'Craft']);
+  assert.deepEqual(['Cooking Station', 'Well', 'Smithing Station', 'Loom', undefined].map((s) => craftWord(s, byHand)), ['Cook', 'Fill', 'Craft', 'Craft', 'Craft']);
   assert.equal(craftWord('Cooking Station', { unpacks: true, passive: false }), 'Unpack');
 });
 
