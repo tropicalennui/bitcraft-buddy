@@ -1,5 +1,7 @@
 import { createApp, type News } from '../src/app/app.ts';
 import { createTabs } from '../src/app/tabs.ts';
+import { createBuildings } from '../src/gamedata/buildings.ts';
+import { createFacts } from '../src/gamedata/facts.ts';
 import { createCatalogue } from '../src/gamedata/items.ts';
 import { createBook } from '../src/gamedata/recipes.ts';
 import { browserShelf } from '../src/gamedata/shelf.ts';
@@ -9,7 +11,7 @@ import { openStore } from '../src/store/store.ts';
 
 const shelf = browserShelf(), store = openStore(localStorage);
 const items = createCatalogue(shelf), book = createBook(shelf);
-const source = createRelay({ names: async () => (await items()).nameOf });
+const source = createRelay({ facts: createFacts(items, createBuildings(shelf), book) });
 const app = createApp({ source, items, book, store, tabs: createTabs<News>(), reload: () => location.reload(), dev: 'dev' in document.documentElement.dataset });
 
 export const MOST_SHOWN = 20;

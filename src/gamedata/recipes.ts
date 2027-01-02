@@ -158,12 +158,14 @@ export function toBook(tables: Tables): Book {
     recipes, makes, sources, patches: crops.patches,
     tiers: Object.fromEntries(things.map(([k, row]) => [k, Math.max(0, Number(row.tier))])),
     currency: things.filter(([, row]) => row.tag === 'Currency').map(([k]) => k),
+    crafts: Object.fromEntries(tables.crafting.map((r) => [Number(r.id), { actions: Number(r.actions_required) || 0, gives: list<Stack>(r.crafted_item_stacks).map((s): [Key, number] => [key(s), s.quantity]) }])),
+    skills: Object.fromEntries(skillName),
     knowledge: Object.fromEntries(knowledge.filter((n) => needed.has(Number(n.id))).map((n) => [Number(n.id), String(n.name)])),
   };
 }
 
 /** Change the number in the name whenever `Book` changes, so an older kept file isn't used. */
-export const createBook = (shelf: Shelf, get?: typeof fetch) => createKept(shelf, 'recipes-9', async (download) => {
+export const createBook = (shelf: Shelf, get?: typeof fetch) => createKept(shelf, 'recipes-11', async (download) => {
   // One at a time: the biggest is 12 MB, and there's no hurry.
   const items = await download('item_desc'), cargo = await download('cargo_desc'), lists = await download('item_list_desc');
   const extraction = await download('extraction_recipe_desc'), resources = await download('resource_desc'), skills = await download('skill_desc'), stations = await download('building_type_desc');

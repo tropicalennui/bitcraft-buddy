@@ -4,7 +4,7 @@
   import Icon from './Icon.svelte';
 
   let { snapshot, prefs = $bindable() }: { snapshot: Snapshot; prefs: Prefs } = $props();
-  const places = $derived(tracked(snapshot.places, prefs));
+  const places = $derived(tracked(snapshot, prefs));
   const groups = $derived((Object.keys(GROUPS) as Group[]).map((g) => ({ g, own: places.filter((p) => p.group === g) })).filter(({ own }) => own.length));
 
   function count(some: Place[], on: boolean) {

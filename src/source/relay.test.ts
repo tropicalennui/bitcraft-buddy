@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Live } from '../shared/model.ts';
+import type { Tables } from './mirror.ts';
 import { createRelay } from './relay.ts';
 
 // All made up.
@@ -11,28 +11,21 @@ const answers: Record<string, unknown> = {
   [`/player/${me}/housing`]: { status: 'noHouse' },
   [`/player/${me}/crafts`]: { crafts: [{ entity_id: '9007199254740993009', recipe_id: 3, craft_count: 2, building_name: 'Kiln', is_passive: false, completed: false, progress: 30, total_actions_required: 120, crafted_item: [{ item_id: 1, item_type: 'Item', quantity: 5 }] }] },
 };
+const facts = async () => ({ nameOf: () => 'Stick', building: () => null, skill: () => null, craft: () => null });
 const claim = { id: '77', name: 'Mapleton', region: 4 };
 const relay = (claimStatus: number, health: unknown = { ready: true, regions: [{ region: 4, ready: true }] }) => createRelay({
-  names: async () => () => 'Stick',
+  facts,
   get: (async (url: string) => {
     const { pathname } = new URL(url), body = pathname === '/cache-health' ? health : answers[pathname];
     return new Response(JSON.stringify(body ?? {}), { status: body ? 200 : claimStatus });
   }) as typeof fetch,
 });
 
-test('the live connection says what a player has learned and planted', async () => {
-  const asked: string[] = [], tables = { equipment_state: [{ equipment_slots: [] }], knowledge_secondary_state: [{ entries: [[5, [2, []]], [6, [1, []]]] }], placeable_state: [{ entity_id: '8', placeable_id: 51 }], placeable_growth_timer: [] };
-  const { follow } = createRelay({ names: async () => () => 'Stick', listen: (_region, queries, answer) => { asked.push(...queries); answer(tables); return () => {}; } });
-  const live = await new Promise<Live>((done) => { follow({ id: me, name: 'Mosswick', region: 4, online: null, lastActive: null }, done); });
-  assert.deepEqual([live.learned, live.planted], [[5], [{ id: '8', what: 51, until: null }]]);
-  assert.ok(asked.includes(`SELECT * FROM knowledge_secondary_state WHERE entity_id = ${me}`));
-});
-
 test('only players whose names start with what you typed are found, closest first', async () => {
   // The relay sends every name with the text anywhere in it, in no order.
   const names = ['Old Mossy', 'Mosswick', 'Mossbramble', 'mossfoot', 'Peatmoss', 'MOSS'];
   const sent = names.map((username, i) => ({ entity_id: `900719925474099400${i}`, username, region: 4 }));
-  const { findPlayers } = createRelay({ names: async () => () => 'Stick', get: (async () => new Response(JSON.stringify(sent))) });
+  const { findPlayers } = createRelay({ facts, get: (async () => new Response(JSON.stringify(sent))) });
   assert.deepEqual((await findPlayers('Moss')).map((p) => p.name), ['MOSS', 'mossfoot', 'Mosswick', 'Mossbramble']);
   assert.deepEqual(await findPlayers('wick'), []);
 });
@@ -41,14 +34,14 @@ test('claims that start with what you typed come first, then the ones that only 
   // The game's own places can't be followed, so they're left out.
   const names = ['The Old Maple', 'Mapleton', 'Greenmaple', 'Maple Cave', 'Maple Hollow', 'maple'];
   const sent = names.map((name, i) => ({ entity_id: `900719925474099500${i}`, name, region: 4, neutral: name === 'Maple Cave' }));
-  const { findClaims } = createRelay({ names: async () => () => 'Stick', get: (async () => new Response(JSON.stringify(sent))) });
+  const { findClaims } = createRelay({ facts, get: (async () => new Response(JSON.stringify(sent))) });
   assert.deepEqual((await findClaims('Maple')).map((c) => c.name), ['maple', 'Mapleton', 'Maple Hollow', 'Greenmaple', 'The Old Maple']);
 });
 
 test('typing more of a name reuses the answer for a minute, and anything else asks again', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
   const asked: (string | null)[] = [], names = ['Mosswick', 'Mossfoot', 'Old Mossy', 'Quillwort'];
-  const { findPlayers } = createRelay({ names: async () => () => 'Stick', get: (async (url: string) => {
+  const { findPlayers } = createRelay({ facts, get: (async (url: string) => {
     const name = new URL(url).searchParams.get('name');
     asked.push(name);
     if (name === 'zz') return new Response('', { status: 500 });
@@ -90,7 +83,7 @@ test("a claim isn't called deleted while its region is loading", async () => {
 test('skill levels are asked for once, and failing to get them stops nothing', async () => {
   let asked = 0;
   const withSkills = (status: number) => createRelay({
-    names: async () => () => 'Stick',
+    facts,
     get: (async (url: string) => {
       const { pathname } = new URL(url), skills = pathname.endsWith('/skills');
       if (skills) asked++;
@@ -107,9 +100,67 @@ test('skill levels are asked for once, and failing to get them stops nothing', a
 test('crafts under way come with everything else, and the whole refresh fails without them', async () => {
   const [craft] = (await relay(404).load(me, [])).crafts;
   assert.deepEqual([craft.recipe, craft.place, craft.done, craft.gives[0].quantity], [3, 'Kiln', 0.25, 10]);
-  const broken = createRelay({ names: async () => () => 'Stick', get: (async (url: string) => {
+  const broken = createRelay({ facts, get: (async (url: string) => {
     const { pathname } = new URL(url);
     return new Response(JSON.stringify(answers[pathname] ?? {}), { status: pathname.endsWith('/crafts') ? 500 : 200 });
   }) as typeof fetch });
   await assert.rejects(broken.load(me, []));
+});
+
+test('one failed check holds up the live connection for seconds, not minutes, and levels need no request', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  t.mock.method(console, 'warn', () => {});
+  const pass = async (ms: number) => { for (let i = 0; i < ms; i += 1000) { t.mock.timers.tick(1000); for (let n = 0; n < 10; n++) await new Promise((r) => setImmediate(r)); } };
+  const asked: string[] = [], heard: unknown[] = [], tell = new Map<number, (tables: Tables) => void>();
+  let well = false;
+  const { follow } = createRelay({
+    facts, watch: (region, _ask, report) => { tell.set(region, report); return () => {}; },
+    get: (async (url: string) => {
+      const { pathname } = new URL(url);
+      asked.push(pathname);
+      if (pathname !== '/cache-health') return new Response('{}', { status: 500 });
+      return well ? new Response('{"ready":true,"regions":[{"region":4,"ready":true}]}') : new Response('', { status: 500 });
+    }) as typeof fetch,
+  });
+  t.after(follow({ id: me, name: 'Mosswick', region: 4, online: null, lastActive: null }, [claim], (n) => heard.push(n && n.snapshot.gone)));
+  const empty = Object.fromEntries(['experience_state', 'passive_craft_state', 'progressive_action_state', 'deployable_collectible_state', 'deployable_state_v2', 'building_state', 'building_nickname_state', 'claim_state'].map((name) => [name, []]));
+  tell.get(0)!({ user_region_state: [{ region_id: 4 }], player_housing_state: [] });
+  tell.get(4)!({ ...empty, equipment_state: [{ equipment_slots: [] }], inventory_state: [{ entity_id: 1, owner_entity_id: me, player_owner_entity_id: 0, inventory_index: 0, pockets: [] }] });
+  await pass(3000);
+  assert.equal(heard[0], null);
+  well = true;
+  await pass(40_000);
+  assert.deepEqual(heard.at(-1), ['77']);
+  assert.equal(asked.filter((p) => p === '/cache-health').length, 2);
+  assert.equal(asked.filter((p) => p.endsWith('/skills')).length, 0);
+});
+
+test("when a refresh doesn't say where you are, nothing is left out", async (t) => {
+  const known = { ...answers }, path = `/player/${me}/inventory`;
+  t.after(() => { Object.assign(answers, known); });
+  const bank = { category: 'bank', name: 'Regional Bank (9)', entity_id: '9007199254740993004', items: [] };
+  const groups = async (region: number | null) => {
+    answers[path] = { player: { entity_id: me, username: 'Mosswick', region }, inventories: [pockets, bank] };
+    return (await relay(404).load(me, [])).places.map((p) => p.group);
+  };
+  assert.deepEqual(await groups(4), ['you']);
+  assert.deepEqual(await groups(null), ['you', 'bank']);
+});
+
+test("a stash in another region's claim isn't taken as being where you are", async (t) => {
+  const known = { ...answers };
+  t.after(() => { Object.assign(answers, known); });
+  // The region is at the top of a claim's ID.
+  const stash = (region: number | null, n: number) => ({ category: 'bank', name: 'Settlement Stash', entity_id: `900719925474099301${n}`, items: [], ...(region !== null && { claim_entity_id: String((BigInt(region) << 56n) + 7n) }) });
+  answers[`/player/${me}/inventory`] = { player: { entity_id: me, username: 'Mosswick', region: 4 }, inventories: [pockets, stash(4, 1), stash(9, 2), stash(null, 3)] };
+  assert.deepEqual((await relay(404).load(me, [])).places.map((p) => [p.name, p.region, p.id.at(-1)]), [['Pockets', 4, '3'], ['Settlement Stash', 4, '1']]);
+});
+
+test('your bank where your house is shows, even with nothing stored in the house', async (t) => {
+  const known = { ...answers };
+  t.after(() => { Object.assign(answers, known); });
+  const bank = (region: number) => ({ category: 'bank', name: `Regional Bank (${region})`, entity_id: `900719925474099302${region}`, items: [] });
+  answers[`/player/${me}/inventory`] = { player: { entity_id: me, username: 'Mosswick', region: 4 }, inventories: [pockets, bank(7), bank(9)] };
+  answers[`/player/${me}/housing`] = { status: 'ok', house: { entity_id: '9007199254740995001', name: 'Home', region: 7 }, buildings: [] };
+  assert.deepEqual((await relay(404).load(me, [])).places.map((p) => p.region), [4, 7]);
 });

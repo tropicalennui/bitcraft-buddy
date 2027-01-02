@@ -1,13 +1,12 @@
 <script lang="ts">
   import type { AppState, GoalNow, Location } from '../src/shared/model.ts';
   import { noFilter, type Filter } from '../src/shared/filter.ts';
-  import { ago, regionsOf, type Prefs } from '../src/shared/inventory.ts';
+  import { ago, type Prefs } from '../src/shared/inventory.ts';
   import { follow, prefs as readPrefs, savePrefs } from './api.ts';
   import FirstOpen from './FirstOpen.svelte';
   import Grind from './Grind.svelte';
   import Icon from './Icon.svelte';
   import Inventory from './Inventory.svelte';
-  import PickRegions from './PickRegions.svelte';
   import Settings from './Settings.svelte';
   import Todo from './Todo.svelte';
 
@@ -28,11 +27,6 @@
   const who = $derived(live?.player?.id ?? null);
   const stale = $derived(live?.failing ?? false);
   const age = $derived(live?.snapshot ? ago(now - live.snapshot.at) : '');
-
-  const freshness = $derived(stale ? 'Not live' : age ? `Updated ${age}` : 'Loading');
-
-  // Only asked when there's a choice to make: your own things in more than one region.
-  const asking = $derived(prefs?.regions.length === 0 && regionsOf((live?.snapshot?.places ?? []).filter((p) => !p.claim)).length > 1);
 
   function go(to: Page) {
     if (to === 'settings' && page === 'settings') to = came;
@@ -78,8 +72,6 @@
 {#if live && !live.player}
   {#if live.dev}<small id="dev">Dev Environment</small>{/if}
   <FirstOpen />
-{:else if live?.snapshot && prefs && asking}
-  <PickRegions snapshot={live.snapshot} done={(r: number[]) => { if (prefs) prefs.regions = r; }} />
 {:else if live?.player && prefs}
   <header>
     <b>Bitcraft Buddy{#if live.dev} <small>Dev Environment</small>{/if}</b>
@@ -108,6 +100,4 @@
       <section><h1>My Inventory</h1><p>{stale ? "Can't reach the live data. Still trying." : 'Fetching your things.'}</p></section>
     {/if}
   </main>
-  <!-- Out of the way, because a changing time is distracting. Pointing at it, or tabbing to it, shows the words. -->
-  <button id="live" class:stale aria-label={freshness}><span>{freshness}</span><Icon name="wait" /></button>
 {/if}

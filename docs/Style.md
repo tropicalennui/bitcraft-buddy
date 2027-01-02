@@ -64,7 +64,7 @@ One simple outline style, all drawn for this app. Never use the game's own. Each
 | Yellow triangle | Warning |
 | Padlock | You can't do this yet |
 | Eye | Everything is shown. With a line through it, some things are hidden |
-| Clock | Waiting, or how fresh the data is |
+| Clock | Waiting |
 
 Each skill has its own icon too. A star stands in for one that's new to the game.
 

@@ -10,7 +10,7 @@
   let sorting = $state<string | null>(null);
 
   // Empty places never show, and what's on you can't be switched off.
-  const places = $derived(tracked(snapshot.places, prefs));
+  const places = $derived(tracked(snapshot, prefs));
   const filled = $derived(places.filter((p) => p.items.length));
   const groups = $derived((Object.keys(GROUPS) as Group[]).filter((g) => filled.some((p) => p.group === g)));
   const shown = $derived(groups.filter((g) => g === 'you' || !prefs.off.includes(g)));

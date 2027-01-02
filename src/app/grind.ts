@@ -46,7 +46,7 @@ const patchesOf = ({ field }: Pick<Step, 'field'>): Patches | null => (field ? {
 
 type Owned = Map<string, number> | null;
 const MOST_FOUND = 50;
-const NO_BOOK: Book = { recipes: {}, makes: {}, sources: {}, tiers: {}, currency: [], knowledge: {}, patches: {} };
+const NO_BOOK: Book = { recipes: {}, makes: {}, sources: {}, tiers: {}, currency: [], knowledge: {}, patches: {}, crafts: {}, skills: {} };
 /** Levels, and what's been learned, when they're known. `hide` leaves out recipes that take more than that. */
 export interface Maker { skills: Snapshot['skills']; learned: number[] | null; hide: boolean }
 
@@ -92,7 +92,7 @@ export function createGrind(items: () => Promise<Catalogue>, book: () => Promise
     steps(goals: Goal[], snapshot: Snapshot | null, prefs: Prefs, live: Live | null): Step[] | 'loading' | 'failed' {
       if (!ready) return failed ? 'failed' : 'loading';
       if (!snapshot) return 'loading';
-      const { recipes } = ready, places = counted(snapshot.places, prefs);
+      const { recipes } = ready, places = counted(snapshot, prefs);
       const piles = places.map((p) => ({
         // What's in a cart, raft or mount travels with you, so it never needs fetching.
         place: placeLabel(p, places), onYou: p.group === 'you' || p.group === 'ride', has: new Map(p.items.map((i): [Key, number] => [`${i.type}:${i.id}`, i.quantity])),
